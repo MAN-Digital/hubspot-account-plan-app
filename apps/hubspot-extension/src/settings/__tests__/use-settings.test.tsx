@@ -13,7 +13,6 @@ const VALID_SETTINGS = {
     trigify: { enabled: false, hasApiKey: false },
     apollo: { enabled: false, hasApiKey: false },
     harvest: { enabled: false, hasApiKey: false },
-    woodpecker: { enabled: false, hasApiKey: false },
   },
   llm: {
     provider: "openai" as const,

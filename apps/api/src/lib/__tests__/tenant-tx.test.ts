@@ -178,4 +178,25 @@ describe("withTenantTxHandle", () => {
     );
     expect(rows).toHaveLength(0);
   });
+
+  it("saves separately, so the write stays when the request is rolled back", async () => {
+    const tenant = await seedTenant("Tenant Separate");
+    const companyId = `separate-${randomUUID().slice(0, 8)}`;
+    const handle = await withTenantTxHandle(db, tenant.id);
+    const scope = await handle.separately(async (tx) => {
+      await tx
+        .insert(snapshots)
+        .values({ tenantId: tenant.id, companyId, eligibilityState: "eligible", stateFlags: {} });
+      const [row] = await tx.execute<CurrentSettingRow>(
+        drizzleSql`select current_setting('app.tenant_id', true) as tenant_id`,
+      );
+      return row?.tenant_id;
+    });
+    expect(scope).toBe(tenant.id);
+    await expect(handle.abort(new Error("request failed"))).rejects.toThrow("request failed");
+    const rows = await withTenantTx(db, tenant.id, (tx) =>
+      tx.select().from(snapshots).where(eq(snapshots.companyId, companyId)),
+    );
+    expect(rows).toHaveLength(1);
+  });
 });

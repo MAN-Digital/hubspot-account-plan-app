@@ -56,6 +56,54 @@ fully specified, build not started except Stage A).
   Actions `trigify-poll.yml` (repo secret `CRON_SECRET` is SET, workflow verified live).
 - **main is push-protected** — every change lands via PR (docs changes included).
 
+### HubSpot-only delivery — 2026-12-19 (read this before the older notes)
+
+Branch `feature/hubspot-only-delivery`, built on `codex/chatprd-rounds-8-9-sync` (PR #77).
+Decision and rules: PRD delta §2n. It replaces every Woodpecker item further down.
+
+- Woodpecker is out of the code, settings, card and docs. `no-woodpecker.test.ts` keeps it out.
+- `POST /api/outreach/:companyId/sequence-enrollments` enrolls one approved person. Logic in
+  `apps/api/src/services/outreach/enroll.ts`, copy rules in `sequence-copy.ts`, HubSpot calls
+  in `apps/api/src/lib/hubspot-sequences.ts`. No screen calls it yet; that is the Outreach tab.
+- Every attempt is a row in `outreach_sequence_enrollments`, saved before HubSpot is called:
+  preparing → sending → enrolled, failed or unknown. `unknown` blocks the contact until HubSpot
+  settles it: its active enrollment, the last sequence it keeps on the contact, or an hour
+  without either. `unresolved` is final: that angle may have gone out, so it is never repeated.
+  Read the header of `enroll.ts` before changing the order of its steps.
+- Token refresh runs in its own transaction under a lock per account (`separately` in
+  `tenant-tx.ts`). Two requests refreshing at once could disconnect the account before.
+- Migration `0015` adds that table and drops the two campaign tables from `0013`, which only
+  existed for Woodpecker. It stops if they hold rows. Not applied to production.
+- Who is asking now comes only from HubSpot's signed query string. Before, a `portalId` or
+  `userId` in a POST body won, which could have crossed tenants.
+- Known gap, older than this work: the Trigify poll looks up companies by domain with a plain
+  database pool (`poll-company-match-deps.ts`). Under production's restricted role that client
+  cannot read the HubSpot token, so the lookup finds nothing. Fix it with the Signals tab.
+- Companies with more than 100 contacts or activities now load (HubSpot's batch limit).
+- It needs, per tenant: a `tenant_users` row with the rep's connected address, an enabled
+  angle, and `outreach_config.settings.hubspotSequences` (schema in
+  `packages/validators/src/outreach.ts`).
+- New optional HubSpot scopes (`hubspot-scopes.ts` and `app-hsmeta.json`). Existing installs
+  must reconnect once before they can send.
+- `scripts/hubspot-sequence-check.ts` checks a real sequence (read only by default), creates
+  the contact fields, and can enroll one test contact.
+- Live test, 2026-12-21, portal 1969772: contact fields `hap_email_subject`, `hap_touch_1`,
+  `hap_touch_2` (group "Account plan outreach"), templates "Account plan test 1" and "2", and
+  private sequence 326992252 "Account plan app test (please ignore)" (email, then a reply one
+  business day later). The check passes. The only enrollment tried was refused with
+  `SequenceError.UNSUBSCRIBED`: nothing was sent. Copy was saved and read back first; the test
+  contact's fields were emptied afterwards. **No email has gone out through the app yet**, so
+  enrollment itself and paragraph breaks in a real email are unproven. Next: enroll a
+  subscribed contact Romeo approves.
+- HubSpot's refusal reasons are mapped to clear errors (`contact_unsubscribed`,
+  `contact_cannot_receive_email`, `sender_inbox_not_connected`). Only `UNSUBSCRIBED` has been
+  seen live; the other names come from HubSpot's help centre.
+- **Production database is unreachable** since at least 2026-12-10 (`/admin/keep-alive` → 503
+  `database_unreachable`; `/health` does not touch the database). It answered on 2026-09-07.
+  Find the Supabase project and resume it, or create a new one and run all migrations.
+- HubSpot ends v4 APIs on 2027-03-30 and v1–v3 in September 2027. `hubspot-client.ts` and
+  `oauth.ts` still use them. New calls use `2026-09`.
+
 ### Branch implementation note — 2026-07-08
 
 Branch `codex/chatprd-rounds-8-9-sync` adds the first backend + HubSpot UI-extension

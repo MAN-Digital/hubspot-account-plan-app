@@ -14,9 +14,9 @@
  * Also:    https://developers.hubspot.com/docs/apps/developer-platform/add-features/ui-extensions/fetching-data
  * Retrieved: 2026-04-15 (via Context7 `/websites/developers_hubspot`).
  *
- * `portalId` and `userId` are extracted from the signed payload — the request
- * body for POST/PUT/PATCH (JSON), or the query string for GET/DELETE. They
- * are NEVER read from custom headers. The portal is then resolved to an
+ * `portalId`, `userId` and `userEmail` come from the signed query string, where
+ * HubSpot appends them to every request. They are NEVER read from the body or
+ * from custom headers: the caller of a card request chooses those. The portal is then resolved to an
  * internal `tenantId` by the downstream `tenantMiddleware`.
  *
  * Failure modes (all return `401 { error: 'unauthorized' }`):
@@ -24,7 +24,7 @@
  *   - Malformed / non-numeric timestamp
  *   - Timestamp outside the 5-minute freshness window
  *   - HMAC mismatch (tampered body, wrong secret, forged signature)
- *   - Missing `portalId` in the signed payload
+ *   - Missing `portalId` in the signed query, or a repeated identity parameter
  *
  * Test bypass: when `NODE_ENV === 'test'` AND `ALLOW_TEST_AUTH === 'true'`,
  * an inbound `x-test-portal-id` header (with optional `x-test-user-id`) is
@@ -52,6 +52,7 @@ const SIGNATURE_HEADER = "x-hubspot-signature-v3";
 const TIMESTAMP_HEADER = "x-hubspot-request-timestamp";
 const TEST_PORTAL_HEADER = "x-test-portal-id";
 const TEST_USER_HEADER = "x-test-user-id";
+const TEST_EMAIL_HEADER = "x-test-user-email";
 
 /**
  * Lazily-resolved `HUBSPOT_CLIENT_SECRET`. Cached for the process lifetime
@@ -138,13 +139,15 @@ export function verifyHubSpotSignatureV3(params: {
 /**
  * Hono variables populated by this middleware on success:
  *   - `portalId` — HubSpot portal identifier (string form of the numeric id).
- *   - `userId`   — HubSpot user identifier when present in the signed payload.
+ *   - `userId`   — HubSpot user identifier when present in the signed query.
+ *   - `userEmail` — that user's address, likewise.
  *
  * Downstream `tenantMiddleware` uses `portalId` to resolve `tenantId`.
  */
 export type HubSpotSignatureVariables = TenantVariables & {
   portalId?: string;
   userId?: string;
+  userEmail?: string;
   rawBody?: string;
 };
 
@@ -180,59 +183,33 @@ function safeEquals(a: string, b: string): boolean {
 }
 
 /**
- * Extract `portalId` + `userId` from the signed payload.
+ * Who is asking, from the query string that HubSpot appends and signs.
  *
- * For POST/PUT/PATCH with a JSON body, portal/user fields are expected at
- * the top level of the body object. For GET/DELETE they are read from the
- * query string (HubSpot appends them there for `hubspot.fetch()` without a
- * body). Returns `null` when portalId is absent — the middleware rejects
- * such requests.
+ * Never from the body: the card's caller chooses that, and HubSpot signs it as
+ * it is. A repeated parameter means the caller added one too, so it is refused.
+ * Returns `null` when the request must be rejected.
  */
 function extractPrincipals(
-  method: string,
   url: URL,
-  body: string,
-): { portalId: string; userId?: string } | null {
-  // Query string first (applies to GET/DELETE and also acts as a fallback
-  // when a body lacks the fields).
-  const queryPortal = url.searchParams.get("portalId");
-  const queryUser = url.searchParams.get("userId") ?? undefined;
+): { portalId: string; userId?: string; userEmail?: string } | null {
+  const names = ["portalId", "userId", "userEmail"] as const;
+  if (names.some((name) => url.searchParams.getAll(name).length > 1)) return null;
+  const portalId = url.searchParams.get("portalId");
+  if (!portalId) return null;
+  return {
+    portalId,
+    userId: url.searchParams.get("userId") ?? undefined,
+    userEmail: url.searchParams.get("userEmail") ?? undefined,
+  };
+}
 
-  if (method !== "POST" && method !== "PUT" && method !== "PATCH") {
-    if (!queryPortal) return null;
-    return { portalId: queryPortal, userId: queryUser };
-  }
-
-  // Body-based extraction for mutating methods.
-  if (body.length === 0) {
-    if (queryPortal) return { portalId: queryPortal, userId: queryUser };
-    return null;
-  }
+/** HubSpot's signed requests carry well-formed JSON; anything else fails closed. */
+function isJson(body: string): boolean {
   try {
-    const parsed = JSON.parse(body) as Record<string, unknown>;
-    const portalRaw = parsed.portalId;
-    const userRaw = parsed.userId;
-    const portalId =
-      typeof portalRaw === "string"
-        ? portalRaw
-        : typeof portalRaw === "number"
-          ? String(portalRaw)
-          : undefined;
-    const userId =
-      typeof userRaw === "string"
-        ? userRaw
-        : typeof userRaw === "number"
-          ? String(userRaw)
-          : undefined;
-    if (portalId && portalId.length > 0) return { portalId, userId };
-    if (queryPortal) return { portalId: queryPortal, userId: queryUser ?? userId };
-    return null;
+    JSON.parse(body);
+    return true;
   } catch {
-    // A mutating request with a malformed JSON body is anomalous — HubSpot's
-    // signed requests always carry well-formed JSON. Silently downgrading to
-    // query-string principal widens the surface for future parser bugs; fail
-    // closed instead (independent review I7).
-    return null;
+    return false;
   }
 }
 
@@ -297,6 +274,8 @@ export function hubspotSignatureMiddleware(): MiddlewareHandler<{
         c.set("portalId", testPortal);
         const testUser = c.req.header(TEST_USER_HEADER);
         if (testUser && testUser.length > 0) c.set("userId", testUser);
+        const testEmail = c.req.header(TEST_EMAIL_HEADER);
+        if (testEmail) c.set("userEmail", testEmail);
         await next();
         return;
       }
@@ -356,14 +335,15 @@ export function hubspotSignatureMiddleware(): MiddlewareHandler<{
       return c.json(unauthorized(), 401);
     }
 
-    const principals = extractPrincipals(method, new URL(url), body);
-    if (!principals) {
-      logAuthFailure("missing portalId in signed payload");
+    const principals = extractPrincipals(new URL(url));
+    if (!principals || (body.length > 0 && !isJson(body))) {
+      logAuthFailure("no single portalId in the signed query, or a malformed body");
       return c.json(unauthorized(), 401);
     }
 
     c.set("portalId", principals.portalId);
     if (principals.userId) c.set("userId", principals.userId);
+    if (principals.userEmail) c.set("userEmail", principals.userEmail);
     await next();
   };
 }

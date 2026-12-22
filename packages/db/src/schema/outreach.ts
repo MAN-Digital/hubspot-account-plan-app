@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { boolean, index, jsonb, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { snapshots } from "./snapshots.js";
 import { tenants } from "./tenants.js";
 
@@ -29,61 +40,53 @@ export const outreachDrafts = pgTable(
   ],
 );
 
-export const outreachCampaigns = pgTable(
-  "outreach_campaigns",
+/**
+ * Every attempt to put a contact into a HubSpot sequence. The row is saved
+ * before HubSpot is called, so a lost answer can never look like "not sent".
+ *
+ * preparing → sending → enrolled | failed (nothing was sent) | unknown
+ * unknown → enrolled | failed | unresolved, once HubSpot shows what happened
+ */
+export const outreachSequenceEnrollments = pgTable(
+  "outreach_sequence_enrollments",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "cascade" }),
     companyId: text("company_id").notNull(),
-    provider: text("provider").notNull().default("woodpecker"),
-    externalCampaignId: text("external_campaign_id"),
-    angleKey: text("angle_key"),
-    primarySignalKey: text("primary_signal_key"),
-    primarySignalHeadline: text("primary_signal_headline"),
-    channelVariant: text("channel_variant").notNull().default("email"),
-    name: text("name").notNull(),
-    status: text("status").notNull().default("draft"),
-    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
-    createdByHubspotUserId: text("created_by_hubspot_user_id"),
+    contactId: text("contact_id").notNull(),
+    angleKey: text("angle_key").notNull(),
+    personKey: text("person_key").notNull(),
+    draftId: uuid("draft_id").references(() => outreachDrafts.id, { onDelete: "set null" }),
+    sequenceId: text("sequence_id").notNull(),
+    senderEmail: text("sender_email").notNull(),
+    hubspotUserId: text("hubspot_user_id").notNull(),
+    /** The exact contact fields, and so the exact copy, of this attempt. */
+    fields: jsonb("fields").$type<Record<string, string>>().notNull(),
+    status: text("status").notNull(),
+    /** Changes with every attempt; only the current attempt may update the row. */
+    attemptId: uuid("attempt_id").notNull(),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull().defaultNow(),
+    hubspotEnrollmentId: text("hubspot_enrollment_id"),
+    failureReason: text("failure_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    index("outreach_campaigns_tenant_company_idx").on(table.tenantId, table.companyId),
-    index("outreach_campaigns_tenant_provider_idx").on(table.tenantId, table.provider),
-  ],
-);
-
-export const outreachCampaignMembers = pgTable(
-  "outreach_campaign_members",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    tenantId: uuid("tenant_id")
-      .notNull()
-      .references(() => tenants.id, { onDelete: "cascade" }),
-    campaignId: uuid("campaign_id")
-      .notNull()
-      .references(() => outreachCampaigns.id, { onDelete: "cascade" }),
-    contactId: text("contact_id"),
-    personKey: text("person_key").notNull(),
-    draftId: uuid("draft_id").references(() => outreachDrafts.id, { onDelete: "set null" }),
-    externalProspectId: text("external_prospect_id"),
-    snippets: jsonb("snippets").notNull().default(sql`'{}'::jsonb`),
-    customFields: jsonb("custom_fields").notNull().default(sql`'{}'::jsonb`),
-    exportStatus: text("export_status").notNull().default("pending"),
-    addedByHubspotUserId: text("added_by_hubspot_user_id"),
-    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    unique("outreach_campaign_members_tenant_campaign_person_unique").on(
+    unique("outreach_sequence_enrollments_contact_angle_unique").on(
       table.tenantId,
-      table.campaignId,
-      table.personKey,
+      table.contactId,
+      table.angleKey,
     ),
-    index("outreach_campaign_members_tenant_campaign_idx").on(table.tenantId, table.campaignId),
-    index("outreach_campaign_members_tenant_contact_idx").on(table.tenantId, table.contactId),
+    uniqueIndex("outreach_sequence_enrollments_one_open_attempt")
+      .on(table.tenantId, table.contactId)
+      .where(sql`status in ('preparing', 'sending')`),
+    index("outreach_sequence_enrollments_tenant_company_idx").on(table.tenantId, table.companyId),
+    check(
+      "outreach_sequence_enrollments_status_check",
+      sql`status in ('preparing', 'sending', 'enrolled', 'failed', 'unknown', 'unresolved')`,
+    ),
   ],
 );
 

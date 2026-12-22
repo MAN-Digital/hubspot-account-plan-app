@@ -50,9 +50,6 @@ type DraftState = {
     harvestEnabled: boolean;
     harvestApiKey: string;
     harvestClearKey: boolean;
-    woodpeckerEnabled: boolean;
-    woodpeckerApiKey: string;
-    woodpeckerClearKey: boolean;
   };
   llm: {
     provider: ProviderSelection;
@@ -151,9 +148,6 @@ function buildDraft(settings: SettingsResponse): DraftState {
       harvestEnabled: settings.signalProviders.harvest.enabled,
       harvestApiKey: "",
       harvestClearKey: false,
-      woodpeckerEnabled: settings.signalProviders.woodpecker.enabled,
-      woodpeckerApiKey: "",
-      woodpeckerClearKey: false,
     },
     llm: {
       provider,
@@ -317,17 +311,6 @@ export function HubSpotSettingsPage({
           : {}),
     };
 
-    const woodpeckerLeaf: SettingsUpdate["signalProviders"] extends infer _T
-      ? NonNullable<SettingsUpdate["signalProviders"]>["woodpecker"]
-      : never = {
-      enabled: current.signalProviders.woodpeckerEnabled,
-      ...(current.signalProviders.woodpeckerClearKey
-        ? { clearApiKey: true }
-        : current.signalProviders.woodpeckerApiKey.trim().length > 0
-          ? { apiKey: current.signalProviders.woodpeckerApiKey.trim() }
-          : {}),
-    };
-
     const update: SettingsUpdate = {
       signalProviders: {
         exa: exaLeaf,
@@ -337,7 +320,6 @@ export function HubSpotSettingsPage({
         trigify: trigifyLeaf,
         apollo: apolloLeaf,
         harvest: harvestLeaf,
-        woodpecker: woodpeckerLeaf,
       },
       llm:
         current.llm.provider === "none"
@@ -374,7 +356,6 @@ export function HubSpotSettingsPage({
   const trigifyHasStoredKey = state.settings.signalProviders.trigify.hasApiKey;
   const apolloHasStoredKey = state.settings.signalProviders.apollo.hasApiKey;
   const harvestHasStoredKey = state.settings.signalProviders.harvest.hasApiKey;
-  const woodpeckerHasStoredKey = state.settings.signalProviders.woodpecker.hasApiKey;
 
   const exaDraftHasKey = draft.signalProviders.exaApiKey.trim().length > 0;
   const exaTestDisabled = !exaDraftHasKey && !exaHasStoredKey;
@@ -678,71 +659,6 @@ export function HubSpotSettingsPage({
                         ...current.signalProviders,
                         harvestClearKey: true,
                         harvestApiKey: "",
-                      },
-                    }
-                  : current,
-              )
-            }
-          >
-            Clear key
-          </Button>
-        ) : null}
-      </Flex>
-
-      <Heading>Woodpecker outreach</Heading>
-      <Toggle
-        name="woodpeckerEnabled"
-        label="Enable Woodpecker"
-        checked={draft.signalProviders.woodpeckerEnabled}
-        onChange={(checked) =>
-          setDraft((current) =>
-            current
-              ? {
-                  ...current,
-                  signalProviders: { ...current.signalProviders, woodpeckerEnabled: checked },
-                }
-              : current,
-          )
-        }
-      />
-      {woodpeckerHasStoredKey ? <Text>Stored key on file</Text> : null}
-      <Flex direction="row" gap="sm" align="end">
-        <Input
-          name="woodpeckerApiKey"
-          label="Woodpecker API key"
-          type="password"
-          value={draft.signalProviders.woodpeckerApiKey}
-          onChange={(value) =>
-            setDraft((current) =>
-              current
-                ? {
-                    ...current,
-                    signalProviders: {
-                      ...current.signalProviders,
-                      woodpeckerApiKey: value,
-                      woodpeckerClearKey:
-                        value.trim().length > 0
-                          ? false
-                          : current.signalProviders.woodpeckerClearKey,
-                    },
-                  }
-                : current,
-            )
-          }
-        />
-        {woodpeckerHasStoredKey ? (
-          <Button
-            testId="clearWoodpeckerApiKey"
-            variant="destructive"
-            onClick={() =>
-              setDraft((current) =>
-                current
-                  ? {
-                      ...current,
-                      signalProviders: {
-                        ...current.signalProviders,
-                        woodpeckerClearKey: true,
-                        woodpeckerApiKey: "",
                       },
                     }
                   : current,

@@ -28,7 +28,6 @@ const VALID_SETTINGS = {
     trigify: { enabled: false, hasApiKey: false },
     apollo: { enabled: false, hasApiKey: false },
     harvest: { enabled: false, hasApiKey: false },
-    woodpecker: { enabled: false, hasApiKey: false },
   },
   llm: {
     provider: "openai" as const,
@@ -111,7 +110,7 @@ describe("HubSpotSettingsPage", () => {
     expect(allText).toMatch(/OAuth/i);
   });
 
-  it("renders Apollo, Harvest, and Woodpecker provider key controls and saves rotations", async () => {
+  it("renders Apollo and Harvest provider key controls and saves rotations", async () => {
     const renderer = createRenderer("settings");
     const updateSettings = vi.fn(async () => ({
       ...VALID_SETTINGS,
@@ -119,7 +118,6 @@ describe("HubSpotSettingsPage", () => {
         ...VALID_SETTINGS.signalProviders,
         apollo: { enabled: true, hasApiKey: true },
         harvest: { enabled: true, hasApiKey: true },
-        woodpecker: { enabled: true, hasApiKey: true },
       },
     }));
 
@@ -138,8 +136,6 @@ describe("HubSpotSettingsPage", () => {
     triggerValue(renderer.find(Input, { name: "apolloApiKey" }), "apollo-secret");
     triggerValue(renderer.find(Toggle, { name: "harvestEnabled" }), true);
     triggerValue(renderer.find(Input, { name: "harvestApiKey" }), "harvest-secret");
-    triggerValue(renderer.find(Toggle, { name: "woodpeckerEnabled" }), true);
-    triggerValue(renderer.find(Input, { name: "woodpeckerApiKey" }), "woodpecker-secret");
     renderer.find(LoadingButton).trigger("onClick");
 
     await renderer.waitFor(() => {
@@ -152,7 +148,6 @@ describe("HubSpotSettingsPage", () => {
           signalProviders?: {
             apollo?: { enabled?: boolean; apiKey?: string };
             harvest?: { enabled?: boolean; apiKey?: string };
-            woodpecker?: { enabled?: boolean; apiKey?: string };
           };
         },
       ][]
@@ -165,10 +160,7 @@ describe("HubSpotSettingsPage", () => {
       enabled: true,
       apiKey: "harvest-secret",
     });
-    expect(payload?.signalProviders?.woodpecker).toEqual({
-      enabled: true,
-      apiKey: "woodpecker-secret",
-    });
+    expect(renderer.maybeFind(Toggle, { name: "woodpeckerEnabled" })).toBeNull();
   });
 
   it("hides the Endpoint URL input unless provider is 'custom'", async () => {
@@ -378,7 +370,6 @@ describe("HubSpotSettingsPage", () => {
         trigify: { enabled: false },
         apollo: { enabled: false },
         harvest: { enabled: false },
-        woodpecker: { enabled: false },
       },
       llm: {
         provider: "custom",
@@ -485,7 +476,6 @@ describe("HubSpotSettingsPage", () => {
         trigify: { enabled: false },
         apollo: { enabled: false },
         harvest: { enabled: false },
-        woodpecker: { enabled: false },
       },
       llm: {
         provider: null,
@@ -582,7 +572,6 @@ describe("HubSpotSettingsPage", () => {
         trigify: { enabled: false, hasApiKey: false },
         apollo: { enabled: false, hasApiKey: false },
         harvest: { enabled: false, hasApiKey: false },
-        woodpecker: { enabled: false, hasApiKey: false },
       },
       llm: {
         provider: "openai" as const,

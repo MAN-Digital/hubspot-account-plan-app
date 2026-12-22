@@ -47,6 +47,7 @@ export type OAuthConfig = {
   clientSecret: string;
   redirectUri: string;
   scopes: string[];
+  optionalScopes?: string[];
   /** TTL for the signed state value. Default 600 (10 min). */
   stateTtlSeconds: number;
 };
@@ -151,6 +152,7 @@ export function createOAuthRoutes(deps: OAuthDeps) {
       clientId: config.clientId,
       redirectUri: config.redirectUri,
       scopes: config.scopes,
+      optionalScopes: config.optionalScopes,
       state,
     });
     return c.redirect(url, 302);

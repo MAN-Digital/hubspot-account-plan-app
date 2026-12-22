@@ -14,10 +14,9 @@ import {
   creditLedger,
   hubspotSignalRules,
   outreachAngles,
-  outreachCampaignMembers,
-  outreachCampaigns,
   outreachConfig,
   outreachDrafts,
+  outreachSequenceEnrollments,
   peopleProspectingCandidates,
   peopleProspectingRuns,
   tenants,
@@ -146,32 +145,37 @@ describe("v2 workspace schema foundation", () => {
       .returning();
     expect(draft?.status).toBe("draft");
 
-    const [campaign] = await db
-      .insert(outreachCampaigns)
-      .values({
-        tenantId,
-        companyId: "co-1",
-        provider: "woodpecker",
-        angleKey: "interview",
-        channelVariant: "email_linkedin",
-        name: "Acme - Interview - Expansion",
-        status: "draft",
-        createdByHubspotUserId: "u-1",
-      })
-      .returning();
-
-    const [member] = await db
-      .insert(outreachCampaignMembers)
-      .values({
-        tenantId,
-        campaignId: required(campaign, "campaign").id,
-        personKey: "p-1",
-        draftId: required(draft, "draft").id,
-        snippets: { opener: "saw your post" },
-        addedByHubspotUserId: "u-1",
-      })
-      .returning();
-    expect(member?.personKey).toBe("p-1");
+    const enrollment = {
+      tenantId,
+      companyId: "co-1",
+      contactId: "501",
+      personKey: "p-1",
+      draftId: required(draft, "draft").id,
+      sequenceId: "9001",
+      senderEmail: "rep@example.test",
+      hubspotUserId: "u-1",
+      fields: { hap_touch_1: "<p>Hi</p>" },
+      attemptId: randomUUID(),
+    };
+    await db
+      .insert(outreachSequenceEnrollments)
+      .values({ ...enrollment, angleKey: "interview", status: "sending" });
+    // One record per contact and angle, and one open attempt per contact.
+    await expect(
+      db
+        .insert(outreachSequenceEnrollments)
+        .values({ ...enrollment, companyId: "co-2", angleKey: "interview", status: "failed" }),
+    ).rejects.toThrow();
+    await expect(
+      db
+        .insert(outreachSequenceEnrollments)
+        .values({ ...enrollment, angleKey: "direct", status: "preparing" }),
+    ).rejects.toThrow();
+    await expect(
+      db
+        .insert(outreachSequenceEnrollments)
+        .values({ ...enrollment, angleKey: "direct", status: "sent-ish" }),
+    ).rejects.toThrow();
 
     const [research] = await db
       .insert(accountResearch)
@@ -317,11 +321,11 @@ describe("v2 workspace schema foundation", () => {
         positioning: { promise: "account planning" },
         vocabulary: { avoid: ["guaranteed"] },
         frameworks: { direct: true },
-        exportProvider: "woodpecker_email",
+        exportProvider: "hubspot_sequence",
         settings: { outreachCadenceCreditCost: 8 },
       })
       .returning();
-    expect(config?.exportProvider).toBe("woodpecker_email");
+    expect(config?.exportProvider).toBe("hubspot_sequence");
 
     const [warmIntro] = await db
       .insert(warmIntros)

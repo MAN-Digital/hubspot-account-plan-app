@@ -1,4 +1,3 @@
-import type { Snapshot } from "@hap/config";
 import {
   Button,
   Flex,
@@ -15,7 +14,6 @@ import {
   type AccountActionApi,
   createAccountActionApi,
   type PeopleProspectingPreviewResponse,
-  type WoodpeckerCampaignSuggestion,
 } from "../hooks/action-api-fetcher";
 
 const SOURCE_OPTIONS = [
@@ -132,98 +130,6 @@ export function PeopleProspectingAction({ companyId, api }: PeopleProspectingAct
               Accept shown people
             </Button>
           </Flex>
-        ) : null}
-        {status ? <Text>{status}</Text> : null}
-      </Flex>
-    </Tile>
-  );
-}
-
-export type WoodpeckerCampaignActionProps = {
-  snapshot: Snapshot;
-  api?: AccountActionApi;
-};
-
-export function WoodpeckerCampaignAction({ snapshot, api }: WoodpeckerCampaignActionProps) {
-  const defaultApi = useMemo(() => createAccountActionApi(), []);
-  const actions = api ?? defaultApi;
-  const [campaigns, setCampaigns] = useState<WoodpeckerCampaignSuggestion[]>([]);
-  const [selectedCampaignId, setSelectedCampaignId] = useState<string>("");
-  const [status, setStatus] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
-  const firstPerson = snapshot.people[0];
-
-  const loadCampaigns = async () => {
-    setLoading(true);
-    setStatus(null);
-    try {
-      const result = await actions.suggestWoodpeckerCampaigns(snapshot.companyId, {
-        angleKey: snapshot.reasonToContact,
-        signalHeadline: snapshot.reasonToContact,
-        channelVariant: "email",
-      });
-      const options = result.campaigns.length > 0 ? result.campaigns : result.allCampaigns;
-      setCampaigns(options);
-      setSelectedCampaignId(result.recommendedCampaignId ?? options[0]?.id ?? "");
-      if (options.length === 0) setStatus("No existing Woodpecker campaigns found.");
-    } catch {
-      setStatus("Campaign lookup failed.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const addFirstPerson = async () => {
-    if (!firstPerson || selectedCampaignId.length === 0) return;
-    setLoading(true);
-    setStatus(null);
-    try {
-      await actions.addWoodpeckerCampaignMember(snapshot.companyId, {
-        campaignId: selectedCampaignId,
-        personKey: firstPerson.id,
-        snippets: {
-          reasonToTalk: firstPerson.reasonToTalk,
-          reasonToContact: snapshot.reasonToContact,
-        },
-      });
-      setStatus("Person queued for the selected campaign.");
-    } catch {
-      setStatus("Adding to campaign failed.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (!firstPerson) return null;
-
-  return (
-    <Tile>
-      <Flex direction="column" gap="sm">
-        <Heading>Woodpecker campaign</Heading>
-        <LoadingButton loading={loading} onClick={() => void loadCampaigns()}>
-          Find campaigns
-        </LoadingButton>
-        {campaigns.length > 0 ? (
-          <>
-            <Select
-              name="woodpeckerCampaign"
-              label="Campaign"
-              value={selectedCampaignId || undefined}
-              options={campaigns.map((campaign) => ({
-                label: campaign.name,
-                value: campaign.id,
-              }))}
-              onChange={(value) => setSelectedCampaignId(value as string)}
-            />
-            <Button
-              variant="primary"
-              disabled={selectedCampaignId.length === 0 || loading}
-              onClick={() => void addFirstPerson()}
-            >
-              Add first person
-            </Button>
-          </>
         ) : null}
         {status ? <Text>{status}</Text> : null}
       </Flex>

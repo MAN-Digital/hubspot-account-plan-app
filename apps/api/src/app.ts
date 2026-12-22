@@ -3,6 +3,7 @@ import { createDatabase, sql as drizzleSql } from "@hap/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { assertDbRoleEnforcesRls } from "./lib/db-role-guard.js";
+import { HUBSPOT_OPTIONAL_SCOPES, HUBSPOT_REQUIRED_SCOPES } from "./lib/hubspot-scopes.js";
 import { sweepExpiredNonces } from "./lib/replay-nonce.js";
 import { withTenantTxHandle } from "./lib/tenant-tx.js";
 import { authMiddleware } from "./middleware/auth.js";
@@ -15,6 +16,7 @@ import { createTrigifyPollHandler } from "./routes/admin/trigify-poll.js";
 import { lifecycleWebhookRoutes } from "./routes/lifecycle.js";
 import { createOAuthRoutes } from "./routes/oauth.js";
 import { outreachRoutes } from "./routes/outreach.js";
+import { createOutreachEnrollmentRoutes } from "./routes/outreach-enrollment.js";
 import { createPeopleProspectingRoutes } from "./routes/people-prospecting.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { createSettingsTrigifyRoute } from "./routes/settings-trigify.js";
@@ -23,7 +25,12 @@ import { createDbPollAllTenantsDeps } from "./services/trigify/poll-deps.js";
 import { pollAllTenants } from "./services/trigify/poller.js";
 
 type AppVars = TenantVariables &
-  CorrelationVariables & { portalId?: string; userId?: string; rawBody?: string };
+  CorrelationVariables & {
+    portalId?: string;
+    userId?: string;
+    userEmail?: string;
+    rawBody?: string;
+  };
 
 /**
  * Resolve the allowed CORS origin for a given request origin.
@@ -108,6 +115,17 @@ function getDb() {
   return db;
 }
 
+/** Small second pool for saves that must not wait for connections requests hold. */
+let cachedRecordsDb: { url: string; db: ReturnType<typeof createDatabase> } | null = null;
+function getRecordsDb() {
+  getDb(); // same guard: no URL, no database
+  const url = process.env.DATABASE_URL ?? "";
+  if (cachedRecordsDb?.url !== url) {
+    cachedRecordsDb = { url, db: createDatabase(url, { max: 3, idle_timeout: 20 }) };
+  }
+  return cachedRecordsDb.db;
+}
+
 /**
  * Memoized RLS-role safety check (C1). The first authenticated request per
  * cold start verifies the connected DB role actually enforces RLS; the result
@@ -150,7 +168,8 @@ app.route(
       clientId: process.env.HUBSPOT_CLIENT_ID ?? "",
       clientSecret: process.env.HUBSPOT_CLIENT_SECRET ?? "",
       redirectUri: resolveHubSpotOAuthRedirectUri(),
-      scopes: ["oauth", "crm.objects.companies.read", "crm.objects.contacts.read"],
+      scopes: [...HUBSPOT_REQUIRED_SCOPES],
+      optionalScopes: [...HUBSPOT_OPTIONAL_SCOPES],
       stateTtlSeconds: 600,
     },
     db: getDb(),
@@ -225,7 +244,7 @@ app.use("/api/*", async (c, next) => {
   // Fail closed before serving tenant data if the DB role bypasses RLS.
   await ensureDbRoleEnforcesRls();
 
-  const handle = await withTenantTxHandle(getDb(), tenantId);
+  const handle = await withTenantTxHandle(getDb(), tenantId, getRecordsDb());
   c.set("db", handle);
   try {
     await next();
@@ -244,5 +263,6 @@ app.route("/api/settings/trigify", createSettingsTrigifyRoute());
 app.route("/api/snapshot", snapshotRoutes);
 app.route("/api/people", createPeopleProspectingRoutes());
 app.route("/api/outreach", outreachRoutes);
+app.route("/api/outreach", createOutreachEnrollmentRoutes());
 
 export default app;

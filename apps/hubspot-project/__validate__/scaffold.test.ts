@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { HUBSPOT_OPTIONAL_SCOPES, HUBSPOT_REQUIRED_SCOPES } from "../../api/src/lib/hubspot-scopes";
 import appHsmeta from "../src/app/app-hsmeta.json";
 import cardHsmeta from "../src/app/cards/card-hsmeta.json";
 import settingsHsmeta from "../src/app/settings/settings-hsmeta.json";
@@ -80,6 +81,16 @@ describe("HubSpot project scaffold (Slice 3 Task 5)", () => {
     expect(scopes).toContain("oauth");
     expect(scopes).toContain("crm.objects.companies.read");
     expect(scopes).toContain("crm.objects.contacts.read");
+  });
+
+  it("the manifest and the install link ask HubSpot for the same scopes", () => {
+    expect(appHsmeta.config.auth.requiredScopes).toEqual([...HUBSPOT_REQUIRED_SCOPES]);
+    expect(appHsmeta.config.auth.optionalScopes).toEqual([...HUBSPOT_OPTIONAL_SCOPES]);
+    expect(HUBSPOT_OPTIONAL_SCOPES).toEqual([
+      "automation.sequences.read",
+      "automation.sequences.enrollments.write",
+      "crm.objects.contacts.write",
+    ]);
   });
 
   it("card-hsmeta.json mounts on company crm.record.tab pointing at SignalCard.tsx", () => {

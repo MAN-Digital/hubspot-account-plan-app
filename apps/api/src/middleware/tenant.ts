@@ -1,6 +1,7 @@
-import { type createDatabase, type Database, type Tenant, tenants } from "@hap/db";
+import { type createDatabase, type Tenant, tenants } from "@hap/db";
 import { eq } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
+import type { TenantScopedDatabase } from "../lib/tenant-tx.js";
 
 /**
  * Hono Variables contract for tenant resolution.
@@ -16,7 +17,7 @@ export type TenantVariables = {
   portalId?: string;
   tenantId?: string;
   tenant?: Tenant;
-  db?: Database & { release(): Promise<void>; abort(error?: Error): Promise<void> };
+  db?: TenantScopedDatabase;
 };
 
 export interface TenantMiddlewareDeps {

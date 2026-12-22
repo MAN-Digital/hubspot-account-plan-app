@@ -1,0 +1,68 @@
+---
+title: Sequence enrollment API
+description: Send approved outreach through a HubSpot sequence.
+---
+
+Outreach is sent from HubSpot. Each campaign angle has one HubSpot sequence, reused for everyone. The personal copy is stored in contact fields that the sequence's email templates read.
+
+## Enroll one person
+
+`POST /api/outreach/{companyId}/sequence-enrollments`
+
+```json
+{ "draftId": "8e1c…", "personKey": "person-1" }
+```
+
+The request cannot contain copy or a sender. The copy comes from the approved draft, and the sender is the signed-in user.
+
+Before enrolling, the app checks that:
+
+- the draft is approved and its angle is enabled,
+- the steps match the sequence in HubSpot, and only the first email has a subject,
+- the contact belongs to this company and is not in another sequence,
+- HubSpot stored the new copy.
+
+It returns `201` with `enrollmentId` and `sequenceId`. HubSpot then sends the emails on schedule and stops when the contact replies or books a meeting.
+
+A contact is enrolled once per angle. The attempt is saved before HubSpot is called.
+
+## When the result is unclear
+
+If HubSpot does not answer, the emails may or may not have gone out. The app returns `enrollment_result_unknown` and leaves the contact alone, for every angle.
+
+The next request asks HubSpot what happened:
+
+- **The enrollment is there, or has already ended:** the app completes its record and sends nothing. `enrollmentId` is `null` when the sequence has ended.
+- **HubSpot still shows nothing after an hour:** the request never arrived, so the app enrolls the contact now.
+- **Someone has put the contact in a different sequence since:** HubSpot no longer shows ours. The app never sends this angle to the contact again, and other angles work normally after an hour.
+
+## Errors
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 403 | `hubspot_permission_missing` | Reconnect the app and allow the sending permissions. |
+| 403 | `sender_email_mismatch` | The address set up for this user is not the one they use in HubSpot. |
+| 409 | `draft_not_approved`, `draft_changed` | Approve the current draft first. |
+| 409 | `contact_already_in_sequence` | HubSpot allows one sequence per contact at a time. |
+| 409 | `person_already_enrolled` | This contact was already enrolled for this angle. |
+| 409 | `enrollment_in_progress` | Another attempt for this contact is running. |
+| 409 | `enrollment_result_unknown` | See above. Trying again is safe. |
+| 422 | `sequence_not_configured` | The angle has no HubSpot sequence yet. |
+| 422 | `sequence_changed_in_hubspot` | The sequence no longer has the expected steps. |
+| 422 | `copy_does_not_match_sequence` | The draft and the sequence have different steps. |
+| 422 | `contact_unsubscribed` | The contact has opted out of your email. `detail` gives HubSpot's reason. |
+| 422 | `contact_cannot_receive_email` | HubSpot will not email this address: it bounced, is blocked or marked mail as spam. `detail` says which. |
+| 422 | `sender_inbox_not_connected` | Connect the rep's inbox in HubSpot first. |
+| 424 | `hubspot_enrollment_refused` | HubSpot refused for another reason, named in `detail`. Nothing was sent. |
+| 424 | `hubspot_unavailable`, `copy_not_saved` | Nothing was sent. Try again later. |
+
+The route never returns a 5xx for a HubSpot problem, because HubSpot repeats a card's request by itself after one.
+
+## Requirements
+
+- Sales Hub or Service Hub Professional, and a seat for each sender.
+- The sender's inbox connected to HubSpot.
+
+## Provider documentation
+
+- [HubSpot sequences API](https://developers.hubspot.com/docs/api-reference/latest/automation/sequences/guide)

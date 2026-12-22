@@ -9,7 +9,11 @@
       "type": "oauth",
       "redirectUrls": ["${OAUTH_INSTALL_URI}", "${OAUTH_REDIRECT_URI}"],
       "requiredScopes": ["oauth", "crm.objects.companies.read", "crm.objects.contacts.read"],
-      "optionalScopes": [],
+      "optionalScopes": [
+        "automation.sequences.read",
+        "automation.sequences.enrollments.write",
+        "crm.objects.contacts.write"
+      ],
       "conditionallyRequiredScopes": []
     },
     "permittedUrls": {

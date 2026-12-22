@@ -7,8 +7,11 @@ export * from "./schema/index.js";
 
 export type Database = ReturnType<typeof createDatabase>;
 
-export function createDatabase(databaseUrl: string) {
-  const client = postgres(databaseUrl);
+export function createDatabase(
+  databaseUrl: string,
+  options: { max?: number; idle_timeout?: number } = {},
+) {
+  const client = postgres(databaseUrl, options);
   return drizzle(client, { schema });
 }
 

@@ -43,52 +43,6 @@ export type PeopleProspectingAcceptResponse = {
   balanceAfter: number;
 };
 
-export type WoodpeckerCampaignSuggestionRequest = {
-  angleKey?: string;
-  signalKey?: string;
-  signalHeadline?: string;
-  channelVariant?: string;
-};
-
-export type WoodpeckerCampaignSuggestion = {
-  id: string;
-  externalCampaignId?: string | null;
-  name: string;
-  status: string;
-  angleKey?: string | null;
-  signalKey?: string | null;
-  signalHeadline?: string | null;
-  channelVariant: string;
-  matchReason: string;
-  score: number;
-};
-
-export type WoodpeckerCampaignSuggestionsResponse = {
-  companyId: string;
-  recommendedCampaignId: string | null;
-  campaigns: WoodpeckerCampaignSuggestion[];
-  allCampaigns: WoodpeckerCampaignSuggestion[];
-  defaultAction: string;
-};
-
-export type WoodpeckerCampaignMemberRequest = {
-  campaignId?: string;
-  createNewCampaign?: boolean;
-  personKey: string;
-  contactId?: string;
-  draftId?: string;
-  snippets?: Record<string, unknown>;
-  customFields?: Record<string, unknown>;
-};
-
-export type WoodpeckerCampaignMemberResponse = {
-  campaignId: string;
-  memberId?: string;
-  reusedExistingCampaign: boolean;
-  createdCampaign: boolean;
-  exportStatus: string;
-};
-
 export type AccountActionApi = {
   previewPeople(
     companyId: string,
@@ -98,14 +52,6 @@ export type AccountActionApi = {
     companyId: string,
     body: { runId: string; candidateIds: string[] },
   ): Promise<PeopleProspectingAcceptResponse>;
-  suggestWoodpeckerCampaigns(
-    companyId: string,
-    body: WoodpeckerCampaignSuggestionRequest,
-  ): Promise<WoodpeckerCampaignSuggestionsResponse>;
-  addWoodpeckerCampaignMember(
-    companyId: string,
-    body: WoodpeckerCampaignMemberRequest,
-  ): Promise<WoodpeckerCampaignMemberResponse>;
 };
 
 export type AccountActionApiDeps = {
@@ -152,20 +98,6 @@ export function createAccountActionApi(deps: AccountActionApiDeps = {}): Account
     acceptPeople(companyId, body) {
       return postJson<PeopleProspectingAcceptResponse>(
         `${baseUrl}/api/people/${companyId}/prospect/accept`,
-        body,
-        timeoutMs,
-      );
-    },
-    suggestWoodpeckerCampaigns(companyId, body) {
-      return postJson<WoodpeckerCampaignSuggestionsResponse>(
-        `${baseUrl}/api/outreach/${companyId}/woodpecker/campaigns/suggestions`,
-        body,
-        timeoutMs,
-      );
-    },
-    addWoodpeckerCampaignMember(companyId, body) {
-      return postJson<WoodpeckerCampaignMemberResponse>(
-        `${baseUrl}/api/outreach/${companyId}/woodpecker/campaign-members`,
         body,
         timeoutMs,
       );

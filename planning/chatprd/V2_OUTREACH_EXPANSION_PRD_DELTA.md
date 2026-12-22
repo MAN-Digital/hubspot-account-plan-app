@@ -865,6 +865,47 @@ Sync to the ChatPRD cloud docs if this marker is absent remotely.
    costs 0, and confirmed changes write a usage/audit event with the acting HubSpot user,
    company/contact scope, old angle, new angle, included people count, and debited credits.
 
+## 2n. Round 19 decision (2026-12-19 — HubSpot only, MAN Digital first)
+
+**ChatPRD sync: PENDING.** Decided by Romeo. Where an earlier section says otherwise,
+this section wins. In particular it replaces every Woodpecker rule in §2, §2f, §2g, §5,
+§8 and §9, and the "sequences send their own templates" disclaimer.
+
+1. **Woodpecker is removed.** All outreach is sent from HubSpot. There is no Woodpecker
+   key, campaign picker, export or setting.
+2. **The first version is for MAN Digital's own HubSpot account.** Credits, plans, billing,
+   per-rep budgets, themes and the marketplace listing wait until there is a decision to
+   sell the app.
+3. **How custom copy reaches a sequence.** One HubSpot sequence per campaign angle, reused
+   for everyone. On enroll, the app writes the person's approved copy into its own contact
+   fields (`hap_email_subject`, `hap_touch_1`, …). The sequence's templates contain only
+   those fields. HubSpot fills them in at enrollment, so later edits do not change emails
+   that are already scheduled.
+4. **Rules the server enforces.** Only approved copy is sent, read from the database and
+   never from the request. The sender is always the acting rep. Steps must match the
+   sequence one to one. Only the first email has a subject. The contact must belong to the
+   company. A contact is enrolled once per angle. Contact fields left over from another
+   angle are emptied. An attempt is saved before HubSpot is called. When the result is
+   unclear, the app leaves the contact alone until HubSpot shows what happened.
+   "Once per angle" also holds after a rep stops a sequence in HubSpot. They can start it
+   again there: the copy is still in the contact's fields.
+5. **"Nothing auto-sends" becomes "nothing sends until a rep approves and enrolls".** After
+   enrollment HubSpot sends the emails on schedule and stops on a reply or a booked meeting.
+   The enroll dialog says so.
+6. **LinkedIn steps are HubSpot tasks** that the rep does by hand. Automatic LinkedIn steps
+   are gone with Woodpecker.
+7. **HubSpot tasks stay** as the manual alternative, and for accounts without Sales or
+   Service Hub Professional.
+
+**Why not HubSpot's new create-sequence and email-template APIs (2026-09)?** They need a
+user-level app. User-level apps cannot show app cards, and an existing account-level app
+cannot be converted, so it would take a second app. That stays the fallback if the live
+test shows that contact fields lose their formatting.
+
+**To prove with one live test before the Outreach tab is built:** an account-level app can
+enroll a contact, and paragraph breaks survive in the sent email. Reading sequences with an
+account-level token already works in MAN Digital's account (checked 2026-12-19).
+
 ## 3. Technical Design Document
 
 **Apply — new subsystems (all tenant-isolated, config-driven, BYO keys):**

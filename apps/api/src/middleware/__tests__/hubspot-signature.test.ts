@@ -32,6 +32,7 @@ const portalId = () => `${PORTAL_PREFIX}${randomUUID().slice(0, 8)}`;
 type Vars = TenantVariables & {
   portalId?: string;
   userId?: string;
+  userEmail?: string;
   rawBody?: string;
 };
 
@@ -64,6 +65,7 @@ function buildApp(options?: { withNonce?: boolean }) {
     c.json({
       portalId: c.get("portalId") ?? null,
       userId: c.get("userId") ?? null,
+      userEmail: c.get("userEmail") ?? null,
       tenantId: c.get("tenantId") ?? null,
     }),
   );
@@ -82,8 +84,9 @@ function signV3(params: {
   return createHmac("sha256", params.clientSecret).update(raw, "utf8").digest("base64");
 }
 
-/** Full URL the middleware will see — matches `${protocol}://${host}${path}`. */
-const TEST_URL = "http://localhost/probe";
+/** HubSpot appends who is asking to the query string, which the signature covers. */
+const probePath = (portal: string, user: string) =>
+  `/probe?portalId=${encodeURIComponent(portal)}&userId=${encodeURIComponent(user)}`;
 
 beforeEach(async () => {
   __resetHubspotSignatureCacheForTests();
@@ -109,22 +112,19 @@ describe("hubspotSignatureMiddleware — valid signatures", () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
     expect(secret.length).toBeGreaterThan(0);
 
-    const body = JSON.stringify({
-      portalId: portal,
-      userId: "u-1",
-      companyId: "c-1",
-    });
+    const path = probePath(portal, "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     const timestamp = Date.now();
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp,
     });
 
     const app = buildApp();
-    const res = await app.request("/probe", {
+    const res = await app.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -303,6 +303,56 @@ describe("hubspotSignatureMiddleware — x-forwarded-proto canonicalization", ()
   });
 });
 
+describe("hubspotSignatureMiddleware — who is asking", () => {
+  async function signedPost(path: string, payload: unknown) {
+    const body = JSON.stringify(payload);
+    const timestamp = Date.now();
+    const signature = signV3({
+      clientSecret: process.env.HUBSPOT_CLIENT_SECRET ?? "",
+      method: "POST",
+      uri: `http://localhost${path}`,
+      body,
+      timestamp,
+    });
+    return buildApp().request(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-HubSpot-Signature-v3": signature,
+        "X-HubSpot-Request-Timestamp": String(timestamp),
+      },
+      body,
+    });
+  }
+
+  it("reads the user's address that HubSpot signed", async () => {
+    const portal = portalId();
+    await db.insert(tenants).values({ hubspotPortalId: portal, name: "Email" });
+    const res = await signedPost(`${probePath(portal, "77")}&userEmail=ann%40example.test`, {});
+    expect(await res.json()).toMatchObject({ userId: "77", userEmail: "ann@example.test" });
+  });
+
+  it("ignores a portal or user that the caller put in the body", async () => {
+    const portal = portalId();
+    const other = portalId();
+    await db.insert(tenants).values([
+      { hubspotPortalId: portal, name: "Mine" },
+      { hubspotPortalId: other, name: "Theirs" },
+    ]);
+    const res = await signedPost(probePath(portal, "77"), { portalId: other, userId: "999" });
+    expect(await res.json()).toMatchObject({ portalId: portal, userId: "77" });
+    expect((await signedPost("/probe", { portalId: other, userId: "999" })).status).toBe(401);
+  });
+
+  it.each(["portalId", "userId", "userEmail"])("rejects a repeated %s", async (name) => {
+    const portal = portalId();
+    await db.insert(tenants).values({ hubspotPortalId: portal, name: "Twice" });
+    const own = `${probePath(portal, "77")}&userEmail=ann%40example.test`;
+    expect((await signedPost(own, {})).status).toBe(200);
+    expect((await signedPost(`${own}&${name}=999`, {})).status).toBe(401);
+  });
+});
+
 describe("hubspotSignatureMiddleware — rejection paths", () => {
   it("rejects a missing signature header with 401", async () => {
     const app = buildApp();
@@ -318,24 +368,21 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
 
   it("rejects a tampered body (signature mismatch) with 401", async () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
-    const body = JSON.stringify({ portalId: "p-1", userId: "u-1" });
+    const path = probePath("p-1", "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     const timestamp = Date.now();
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp,
     });
 
     const app = buildApp();
     // Swap body AFTER signing so signature no longer matches.
-    const tamperedBody = JSON.stringify({
-      portalId: "p-1",
-      userId: "u-1",
-      injected: "nope",
-    });
-    const res = await app.request("/probe", {
+    const tamperedBody = JSON.stringify({ companyId: "c-1", injected: "nope" });
+    const res = await app.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -351,19 +398,20 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
     const portal = portalId();
     await db.insert(tenants).values({ hubspotPortalId: portal, name: "Stale" }).returning();
-    const body = JSON.stringify({ portalId: portal, userId: "u-1" });
+    const path = probePath(portal, "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     // 6 minutes ago
     const timestamp = Date.now() - 6 * 60 * 1000;
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp,
     });
 
     const app = buildApp();
-    const res = await app.request("/probe", {
+    const res = await app.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -378,18 +426,19 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
   it("rejects a forged portal_id (signature valid but portal not in tenants) with 401", async () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
     const bogusPortal = portalId(); // never inserted
-    const body = JSON.stringify({ portalId: bogusPortal, userId: "u-1" });
+    const path = probePath(bogusPortal, "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     const timestamp = Date.now();
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp,
     });
 
     const app = buildApp();
-    const res = await app.request("/probe", {
+    const res = await app.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -406,18 +455,19 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
     const portal = portalId();
     await db.insert(tenants).values({ hubspotPortalId: portal, name: "Replay" });
-    const body = JSON.stringify({ portalId: portal, userId: "u-1" });
+    const path = probePath(portal, "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     const originalTimestamp = Date.now() - 6 * 60 * 1000; // already stale
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp: originalTimestamp,
     });
 
     const app = buildApp();
-    const res = await app.request("/probe", {
+    const res = await app.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -433,12 +483,13 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
     const portal = portalId();
     await db.insert(tenants).values({ hubspotPortalId: portal, name: "ReplayNonce" });
-    const body = JSON.stringify({ portalId: portal, userId: "u-1" });
+    const path = probePath(portal, "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     const timestamp = Date.now();
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp,
     });
@@ -450,14 +501,14 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
       "X-HubSpot-Request-Timestamp": String(timestamp),
     };
 
-    const first = await app.request("/probe", {
+    const first = await app.request(path, {
       method: "POST",
       headers,
       body,
     });
     expect(first.status).toBe(200);
 
-    const second = await app.request("/probe", {
+    const second = await app.request(path, {
       method: "POST",
       headers,
       body,
@@ -469,17 +520,18 @@ describe("hubspotSignatureMiddleware — rejection paths", () => {
 
   it("rejects a malformed timestamp header with 401", async () => {
     const secret = process.env.HUBSPOT_CLIENT_SECRET ?? "";
-    const body = JSON.stringify({ portalId: "p-1" });
+    const path = probePath("p-1", "u-1");
+    const body = JSON.stringify({ companyId: "c-1" });
     const signature = signV3({
       clientSecret: secret,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp: 0,
     });
 
     const app = buildApp();
-    const res = await app.request("/probe", {
+    const res = await app.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -609,7 +661,8 @@ describe("hubspotSignatureMiddleware — __resetForTests", () => {
 
     const portal = portalId();
     await db.insert(tenants).values({ hubspotPortalId: portal, name: "Reset" });
-    const body = JSON.stringify({ portalId: portal, userId: "u" });
+    const path = probePath(portal, "u");
+    const body = JSON.stringify({ companyId: "c-1" });
     const timestamp = Date.now();
 
     // First request signs with the REAL secret — should pass.
@@ -617,11 +670,11 @@ describe("hubspotSignatureMiddleware — __resetForTests", () => {
     const goodSig = signV3({
       clientSecret: originalSecret as string,
       method: "POST",
-      uri: TEST_URL,
+      uri: `http://localhost${path}`,
       body,
       timestamp,
     });
-    const res1 = await app1.request("/probe", {
+    const res1 = await app1.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -637,7 +690,7 @@ describe("hubspotSignatureMiddleware — __resetForTests", () => {
     __resetHubspotSignatureCacheForTests();
 
     const app2 = buildApp();
-    const res2 = await app2.request("/probe", {
+    const res2 = await app2.request(path, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
