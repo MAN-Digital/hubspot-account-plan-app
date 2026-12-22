@@ -250,8 +250,7 @@ export type SettingsSignalProviderName =
   | "hubspot-enrichment"
   | "trigify"
   | "apollo"
-  | "harvest"
-  | "woodpecker";
+  | "harvest";
 
 /**
  * Presence-only provider settings state returned by the settings API.
@@ -276,7 +275,6 @@ export type SettingsSignalProviders = {
   trigify: SettingsProviderState;
   apollo: SettingsProviderState;
   harvest: SettingsProviderState;
-  woodpecker: SettingsProviderState;
 };
 
 /**
@@ -327,8 +325,6 @@ export type SettingsSignalProviderUpdates = {
   apollo?: SettingsProviderUpdate;
   /** Harvest powers LinkedIn profile/post enrichment. */
   harvest?: SettingsProviderUpdate;
-  /** Woodpecker powers campaign membership sync. */
-  woodpecker?: SettingsProviderUpdate;
 };
 
 /**

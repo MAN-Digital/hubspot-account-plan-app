@@ -1,8 +1,14 @@
 import { type Database, sql as drizzleSql } from "@hap/db";
 
-type TenantScopedDatabase = Database & {
+export type TenantScopedDatabase = Database & {
   release(): Promise<void>;
   abort(error?: Error): Promise<void>;
+  /**
+   * Runs work in its own short transaction for the same tenant. It is committed
+   * at once and stays, whatever happens to the request. For facts that outlive
+   * the request: a rotated token, or a message that has been sent.
+   */
+  separately<T>(work: (tx: Database) => Promise<T>): Promise<T>;
 };
 
 function tenantSettingSql(tenantId: string) {
@@ -23,6 +29,11 @@ export async function withTenantTx<T>(
 export async function withTenantTxHandle(
   db: Database,
   tenantId: string,
+  /**
+   * Pool for `separately`. Give it its own pool: the request is waiting on the
+   * result, so a pool that requests can fill up would leave both waiting.
+   */
+  separateDb: Database,
 ): Promise<TenantScopedDatabase> {
   let released = false;
   let resolveRelease!: (commit: boolean) => void;
@@ -49,6 +60,7 @@ export async function withTenantTxHandle(
   await Promise.race([ready, transactionPromise]);
 
   const scopedTx = tenantTx as TenantScopedDatabase;
+  scopedTx.separately = (work) => withTenantTx(separateDb, tenantId, work);
   scopedTx.release = async () => {
     if (released) {
       return;

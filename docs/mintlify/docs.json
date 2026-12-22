@@ -20,7 +20,7 @@
       },
       {
         "group": "API",
-        "pages": ["api/overview", "api/people-prospecting", "api/outreach-woodpecker"]
+        "pages": ["api/overview", "api/people-prospecting", "api/outreach-sequences"]
       },
       {
         "group": "Operations",

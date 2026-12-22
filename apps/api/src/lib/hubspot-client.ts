@@ -21,16 +21,23 @@
 
 import { loadEnv } from "@hap/config";
 import type { Database } from "@hap/db";
-import { tenantHubspotOauth } from "@hap/db";
+import { sql as drizzleSql, tenantHubspotOauth } from "@hap/db";
 import { eq } from "drizzle-orm";
 import { decryptProviderKey, encryptProviderKey } from "./encryption.js";
+import { HubSpotSequenceApi } from "./hubspot-sequences.js";
 import { OAuthHttpError, refreshAccessToken } from "./oauth.js";
 import { deactivateTenant } from "./tenant-lifecycle.js";
+import { type TenantScopedDatabase, withTenantTx } from "./tenant-tx.js";
 
 const HUBSPOT_API_ROOT = "https://api.hubapi.com";
 
 /** Pre-expiry refresh window: refresh when token expires within 60 seconds. */
 const PRE_EXPIRY_WINDOW_MS = 60_000;
+/**
+ * Long on purpose. HubSpot may already have replaced the refresh token, and the
+ * new one is lost if we stop listening; the customer would have to reconnect.
+ */
+const REFRESH_TIMEOUT_MS = 60_000;
 
 /**
  * Minimal record shape returned by the CRM v3 object endpoints for the
@@ -179,7 +186,7 @@ function isUnrecoverableRefreshFailure(error: unknown): error is OAuthHttpError 
 /** Constructor options for per-tenant OAuth client. */
 export interface HubSpotClientOptions {
   tenantId: string;
-  db: Database;
+  db: Database & Partial<Pick<TenantScopedDatabase, "separately">>;
   fetch?: typeof globalThis.fetch;
 }
 
@@ -193,11 +200,17 @@ export class HubSpotClient {
   private readonly fetchImpl: typeof globalThis.fetch;
   private tokenCache: TokenCache | null = null;
   private refreshInFlight: Promise<string> | null = null;
+  private readonly tokenTx: TenantScopedDatabase["separately"];
 
   constructor(options: HubSpotClientOptions) {
     this.tenantId = options.tenantId;
     this.db = options.db;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
+    // Scripts and background jobs have no request around them. They still need a
+    // transaction: the refresh lock lasts only as long as one.
+    this.tokenTx =
+      options.db.separately?.bind(options.db) ??
+      ((work) => withTenantTx(options.db, options.tenantId, work));
   }
 
   /**
@@ -224,8 +237,7 @@ export class HubSpotClient {
 
     // Check if token is within the pre-expiry window (or already expired)
     if (row.expiresAt.getTime() - PRE_EXPIRY_WINDOW_MS < Date.now()) {
-      const refreshed = await this.serializedRefresh(row.refreshTokenEncrypted);
-      return refreshed;
+      return this.refresh(null);
     }
 
     // Decrypt and cache
@@ -238,98 +250,87 @@ export class HubSpotClient {
   }
 
   /**
-   * Serialized refresh — ensures only one refresh runs at a time per client
-   * instance. Concurrent callers await the same in-flight promise instead
-   * of racing (HubSpot rotates refresh tokens, so a second concurrent
-   * refresh with the old token would fail).
+   * Gets a new access token. `rejected` is the token HubSpot just refused, if any.
+   *
+   * HubSpot may replace the refresh token on every use, so two requests must not
+   * refresh with the same one: the second would look like a removed app. They
+   * take turns, and whoever comes second uses the token the first one saved.
    */
-  private async serializedRefresh(refreshTokenEncrypted: string): Promise<string> {
-    if (this.refreshInFlight) {
-      return this.refreshInFlight;
-    }
-    this.refreshInFlight = this.performTokenRefresh(refreshTokenEncrypted).finally(() => {
-      this.refreshInFlight = null;
-    });
+  private async refresh(rejected: string | null): Promise<string> {
+    this.refreshInFlight ??= this.tokenTx((db) => this.refreshUnderLock(db, rejected))
+      .then((token) => {
+        if (!token) throw new TenantAccessRevokedError();
+        this.tokenCache = token;
+        return token.accessToken;
+      })
+      .finally(() => {
+        this.refreshInFlight = null;
+      });
     return this.refreshInFlight;
   }
 
-  /**
-   * Refresh the access token, persist rotated tokens to DB, update cache.
-   */
-  private async performTokenRefresh(refreshTokenEncrypted: string): Promise<string> {
-    const env = loadEnv();
-    const refreshToken = decryptProviderKey(this.tenantId, refreshTokenEncrypted);
+  /** Returns null when the customer has removed the app. */
+  private async refreshUnderLock(
+    db: Database,
+    rejected: string | null,
+  ): Promise<TokenCache | null> {
+    const readRow = () =>
+      db.query.tenantHubspotOauth.findFirst({
+        where: eq(tenantHubspotOauth.tenantId, this.tenantId),
+      });
+    await db.execute(
+      drizzleSql`select pg_advisory_xact_lock(hashtextextended(${`hubspot-token:${this.tenantId}`}, 0))`,
+    );
+    const row = await readRow();
+    if (!row) return null;
 
+    const saved = decryptProviderKey(this.tenantId, row.accessTokenEncrypted);
+    const isFresh = row.expiresAt.getTime() - PRE_EXPIRY_WINDOW_MS > Date.now();
+    if (isFresh && saved !== rejected) return { accessToken: saved, expiresAt: row.expiresAt };
+
+    const env = loadEnv();
+    const refreshToken = decryptProviderKey(this.tenantId, row.refreshTokenEncrypted);
     let result: Awaited<ReturnType<typeof refreshAccessToken>>;
     try {
       result = await refreshAccessToken({
         clientId: env.HUBSPOT_CLIENT_ID,
         clientSecret: env.HUBSPOT_CLIENT_SECRET,
         refreshToken,
-        // Use the injected fetch for refresh calls too
-        fetch: this.fetchImpl,
+        fetch: (url, init) =>
+          this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS) }),
       });
     } catch (error) {
-      if (isUnrecoverableRefreshFailure(error)) {
-        const currentRow = await this.db.query.tenantHubspotOauth.findFirst({
-          where: eq(tenantHubspotOauth.tenantId, this.tenantId),
-        });
-
-        if (!currentRow) {
-          throw new TenantAccessRevokedError();
-        }
-
-        const currentRefreshToken = decryptProviderKey(
-          this.tenantId,
-          currentRow.refreshTokenEncrypted,
-        );
-        if (currentRefreshToken !== refreshToken) {
-          throw error;
-        }
-
-        try {
-          await deactivateTenant({
-            db: this.db,
-            tenantId: this.tenantId,
-            reason: "oauth_refresh_failed",
-          });
-        } catch (deactivateError) {
-          console.error("hubspot_client.oauth_refresh_deactivate_failed", {
-            tenantId: this.tenantId,
-            errorClass:
-              deactivateError instanceof Error
-                ? deactivateError.constructor.name
-                : typeof deactivateError,
-          });
-        }
-        throw new TenantAccessRevokedError();
+      if (!isUnrecoverableRefreshFailure(error)) throw error;
+      const current = await readRow();
+      if (!current) return null;
+      if (decryptProviderKey(this.tenantId, current.refreshTokenEncrypted) !== refreshToken) {
+        throw error;
       }
-      throw error;
+      try {
+        await deactivateTenant({ db, tenantId: this.tenantId, reason: "oauth_refresh_failed" });
+      } catch (deactivateError) {
+        console.error("hubspot_client.oauth_refresh_deactivate_failed", {
+          tenantId: this.tenantId,
+          errorClass:
+            deactivateError instanceof Error
+              ? deactivateError.constructor.name
+              : typeof deactivateError,
+        });
+      }
+      return null;
     }
 
-    const newExpiresAt = new Date(Date.now() + result.expiresIn * 1000);
-
-    // Encrypt + persist the rotated tokens
-    const newAccessTokenEncrypted = encryptProviderKey(this.tenantId, result.accessToken);
-    const newRefreshTokenEncrypted = encryptProviderKey(this.tenantId, result.refreshToken);
-
-    await this.db
+    const expiresAt = new Date(Date.now() + result.expiresIn * 1000);
+    await db
       .update(tenantHubspotOauth)
       .set({
-        accessTokenEncrypted: newAccessTokenEncrypted,
-        refreshTokenEncrypted: newRefreshTokenEncrypted,
-        expiresAt: newExpiresAt,
+        accessTokenEncrypted: encryptProviderKey(this.tenantId, result.accessToken),
+        refreshTokenEncrypted: encryptProviderKey(this.tenantId, result.refreshToken),
+        expiresAt,
         updatedAt: new Date(),
       })
       .where(eq(tenantHubspotOauth.tenantId, this.tenantId));
-
-    // Update local cache
-    this.tokenCache = {
-      accessToken: result.accessToken,
-      expiresAt: newExpiresAt,
-    };
-
-    return result.accessToken;
+    return { accessToken: result.accessToken, expiresAt };
   }
 
   /**
@@ -348,19 +349,8 @@ export class HubSpotClient {
     const res = await this.fetchImpl(url, { ...init, headers });
 
     if (res.status === 401 && !isRetry) {
-      // Invalidate cache and refresh
       this.tokenCache = null;
-
-      // Re-fetch the DB row to get the current refresh token
-      const row = await this.db.query.tenantHubspotOauth.findFirst({
-        where: eq(tenantHubspotOauth.tenantId, this.tenantId),
-      });
-
-      if (!row) {
-        throw new TenantAccessRevokedError();
-      }
-
-      await this.serializedRefresh(row.refreshTokenEncrypted);
+      await this.refresh(token);
       return this.authenticatedFetch(url, init, true);
     }
 
@@ -370,6 +360,11 @@ export class HubSpotClient {
   // ---------------------------------------------------------------------------
   // Public API — signatures unchanged from Slice 2
   // ---------------------------------------------------------------------------
+
+  /** Sequence enrollment and its contact fields, with this tenant's token. */
+  sequences(): HubSpotSequenceApi {
+    return new HubSpotSequenceApi((url, init) => this.authenticatedFetch(url, init));
+  }
 
   async getCompanyProperties(
     companyId: string,
@@ -393,6 +388,31 @@ export class HubSpotClient {
       properties?: Record<string, string>;
     };
     return json.properties ?? {};
+  }
+
+  /** HubSpot refuses a batch read of more than 100 ids. */
+  private async readInBatches(
+    objectType: string,
+    ids: string[],
+    properties: string[],
+  ): Promise<HubSpotObjectResponse[]> {
+    const rows: HubSpotObjectResponse[] = [];
+    for (let start = 0; start < ids.length; start += 100) {
+      const res = await this.authenticatedFetch(
+        `${HUBSPOT_API_ROOT}/crm/v3/objects/${objectType}/batch/read`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({
+            inputs: ids.slice(start, start + 100).map((id) => ({ id })),
+            properties,
+          }),
+        },
+      );
+      if (!res.ok) throw new Error(`hubspot: ${res.status} ${res.statusText}`);
+      rows.push(...(((await res.json()) as BatchReadResponse).results ?? []));
+    }
+    return rows;
   }
 
   async getCompanyEngagements(companyId: string): Promise<HubSpotEngagement[]> {
@@ -425,25 +445,8 @@ export class HubSpotClient {
         continue;
       }
 
-      const batchUrl = `${HUBSPOT_API_ROOT}/crm/v3/objects/${config.objectType}/batch/read`;
-      const batchRes = await this.authenticatedFetch(batchUrl, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          inputs: engagementIds.map((id) => ({ id })),
-          properties: config.properties,
-        }),
-      });
-
-      if (!batchRes.ok) {
-        throw new Error(`hubspot: ${batchRes.status} ${batchRes.statusText}`);
-      }
-
-      const batchJson = (await batchRes.json()) as BatchReadResponse;
-      for (const row of batchJson.results ?? []) {
+      const rows = await this.readInBatches(config.objectType, engagementIds, config.properties);
+      for (const row of rows) {
         const properties = row.properties ?? {};
         const content = config.renderContent(properties);
         if (!content) {
@@ -497,25 +500,13 @@ export class HubSpotClient {
       return [];
     }
 
-    const batchUrl = `${HUBSPOT_API_ROOT}/crm/v3/objects/contacts/batch/read`;
-    const batchRes = await this.authenticatedFetch(batchUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({
-        inputs: contactIds.map((id) => ({ id })),
-        properties: ["firstname", "lastname", "jobtitle", "notes_last_updated"],
-      }),
-    });
-
-    if (!batchRes.ok) {
-      throw new Error(`hubspot: ${batchRes.status} ${batchRes.statusText}`);
-    }
-
-    const batchJson = (await batchRes.json()) as BatchReadResponse;
-    return (batchJson.results ?? []).map((row) => {
+    const rows = await this.readInBatches("contacts", contactIds, [
+      "firstname",
+      "lastname",
+      "jobtitle",
+      "notes_last_updated",
+    ]);
+    return rows.map((row) => {
       const properties = row.properties ?? {};
       const name =
         combineText([properties.firstname, properties.lastname]).replace(/\n\n/g, " ") || row.id;

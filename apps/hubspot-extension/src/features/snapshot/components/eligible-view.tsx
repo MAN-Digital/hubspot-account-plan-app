@@ -1,7 +1,7 @@
 import type { Snapshot } from "@hap/config";
 import { Button, Flex, Heading, Text } from "@hubspot/ui-extensions";
 import { useCallback, useMemo, useState } from "react";
-import { PeopleProspectingAction, WoodpeckerCampaignAction } from "./account-actions";
+import { PeopleProspectingAction } from "./account-actions";
 import { EvidenceDrillIn } from "./evidence-drill-in";
 import { NextMoveCard } from "./next-move-card";
 
@@ -69,7 +69,6 @@ export function EligibleView({ snapshot }: { snapshot: Snapshot }) {
       ) : null}
 
       <NextMoveCard snapshot={snapshot} />
-      {snapshot.people.length > 0 ? <WoodpeckerCampaignAction snapshot={snapshot} /> : null}
 
       {openEvidence !== null ? (
         <EvidenceDrillIn

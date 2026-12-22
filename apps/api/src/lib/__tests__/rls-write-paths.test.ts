@@ -19,24 +19,14 @@ import {
   tenants,
 } from "@hap/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createRestrictedDatabase } from "../../__tests__/helpers/rls-role.js";
 import { deactivateTenant } from "../tenant-lifecycle.js";
 import { withTenantTx } from "../tenant-tx.js";
 
 const SUPERUSER_URL =
   process.env.DATABASE_URL ?? "postgresql://hap:hap_local_dev@localhost:5433/hap_dev";
-const RLS_ROLE = "hap_rls_login";
-const RLS_PASSWORD = "hap_rls_login_pw";
-
-// Parse the superuser URL and swap credentials to build the least-privilege URL.
-function buildRoleUrl(base: string, user: string, password: string): string {
-  const u = new URL(base);
-  u.username = user;
-  u.password = password;
-  return u.toString();
-}
-
 const superuserDb: Database = createDatabase(SUPERUSER_URL);
-const appDb: Database = createDatabase(buildRoleUrl(SUPERUSER_URL, RLS_ROLE, RLS_PASSWORD));
+let appDb: Database;
 
 const PORTAL_PREFIX = `rlswp-${randomUUID().slice(0, 8)}-`;
 
@@ -64,31 +54,7 @@ async function seedOauth(tenantId: string): Promise<void> {
 }
 
 beforeAll(async () => {
-  await superuserDb.execute(
-    drizzleSql.raw(`
-    DO $$
-    BEGIN
-      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${RLS_ROLE}') THEN
-        CREATE ROLE ${RLS_ROLE} LOGIN PASSWORD '${RLS_PASSWORD}' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;
-      END IF;
-    END
-    $$;
-  `),
-  );
-  await superuserDb.execute(drizzleSql.raw(`GRANT USAGE ON SCHEMA public TO ${RLS_ROLE};`));
-  await superuserDb.execute(
-    drizzleSql.raw(
-      `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${RLS_ROLE};`,
-    ),
-  );
-  await superuserDb.execute(
-    drizzleSql.raw(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${RLS_ROLE};`),
-  );
-  // Migration 0012 gates tenants WRITES to hap_app. A production login role
-  // gets that ability via membership (GRANT hap_app TO <login role>), so the
-  // test role models the same posture — without it, deactivateTenant's UPDATE
-  // on tenants would match zero rows under this role.
-  await superuserDb.execute(drizzleSql.raw(`GRANT hap_app TO ${RLS_ROLE};`));
+  appDb = await createRestrictedDatabase(SUPERUSER_URL);
 });
 
 afterAll(async () => {

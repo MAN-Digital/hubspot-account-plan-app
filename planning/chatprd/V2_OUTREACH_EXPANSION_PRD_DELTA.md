@@ -252,6 +252,7 @@ journeys and avoids one Frankenstein screen containing every state.
   mid-cadence; UI shows "↳ Re: <first subject>"). Sequences API verified: enrollment =
   {contactId, senderEmail, sequenceId} ONLY — templates send as-is, per-enrollee copy
   injection impossible via API (per-contact edits exist only inside HubSpot's UI).
+  **Superseded by §2n:** the copy reaches the sequence through app-owned contact fields.
   Corrected exports: (1) DEFAULT HubSpot path = one HubSpot TASK per touch carrying the
   approved thread-aware copy + due date (rep sends manually); (2) sequence enrollment
   kept for TEMPLATE motions only, with explicit "template copy sends, not your
@@ -865,6 +866,50 @@ Sync to the ChatPRD cloud docs if this marker is absent remotely.
    costs 0, and confirmed changes write a usage/audit event with the acting HubSpot user,
    company/contact scope, old angle, new angle, included people count, and debited credits.
 
+## 2n. Round 19 decision (2026-12-19 — HubSpot only, MAN Digital first)
+
+**ChatPRD sync: PENDING.** Decided by Romeo. Where an earlier section says otherwise,
+this section wins. In particular it replaces every Woodpecker rule in §2, §2b, §2c, §2f,
+§2g, §2h, §2j, §3, §4, §7, §8, §9 and Open decisions; the `outreach_campaigns` and
+`outreach_campaign_members` tables in §4; the claim in §2 that per-enrollee copy cannot
+reach a sequence; and the "sequences send their own templates" disclaimer. Those older
+lines stay only as history until the ChatPRD sync rewrites them.
+
+1. **Woodpecker is removed.** All outreach is sent from HubSpot. There is no Woodpecker
+   key, campaign picker, export or setting.
+2. **The first version is for MAN Digital's own HubSpot account.** Credits, plans, billing,
+   per-rep budgets, themes and the marketplace listing wait until there is a decision to
+   sell the app.
+3. **How custom copy reaches a sequence.** One HubSpot sequence per campaign angle, reused
+   for everyone. On enroll, the app writes the person's approved copy into its own contact
+   fields (`hap_email_subject`, `hap_touch_1`, …). The sequence's templates contain only
+   those fields. HubSpot fills them in at enrollment, so later edits do not change emails
+   that are already scheduled.
+4. **Rules the server enforces.** Only approved copy is sent, read from the database and
+   never from the request. The sender is always the acting rep. Steps must match the
+   sequence one to one. Only the first email has a subject. The contact must belong to the
+   company. A contact is enrolled once per angle. Contact fields left over from another
+   angle are emptied. An attempt is saved before HubSpot is called. When the result is
+   unclear, the app leaves the contact alone until HubSpot shows what happened.
+   "Once per angle" also holds after a rep stops a sequence in HubSpot. They can start it
+   again there: the copy is still in the contact's fields.
+5. **"Nothing auto-sends" becomes "nothing sends until a rep approves and enrolls".** After
+   enrollment HubSpot sends the emails on schedule and stops on a reply or a booked meeting.
+   The enroll dialog says so.
+6. **LinkedIn steps are HubSpot tasks** that the rep does by hand. Automatic LinkedIn steps
+   are gone with Woodpecker.
+7. **HubSpot tasks stay** as the manual alternative, and for accounts without Sales or
+   Service Hub Professional.
+
+**Why not HubSpot's new create-sequence and email-template APIs (2026-09)?** They need a
+user-level app. User-level apps cannot show app cards, and an existing account-level app
+cannot be converted, so it would take a second app. That stays the fallback if the live
+test shows that contact fields lose their formatting.
+
+**To prove with one live test before the Outreach tab is built:** an account-level app can
+enroll a contact, and paragraph breaks survive in the sent email. Reading sequences with an
+account-level token already works in MAN Digital's account (checked 2026-12-19).
+
 ## 3. Technical Design Document
 
 **Apply — new subsystems (all tenant-isolated, config-driven, BYO keys):**
@@ -911,6 +956,7 @@ Sync to the ChatPRD cloud docs if this marker is absent remotely.
    status machine: `draft → qa_passed → approved → exported`. **Nothing sends from this
    app.** Optional export adapters (behind the provider-adapter pattern): copy-to-
    clipboard / HubSpot draft email engagement / Woodpecker campaign (tenant's key).
+   **Superseded by §2n:** no Woodpecker; approved copy is enrolled in a HubSpot sequence.
    Woodpecker export is reuse-first: before creating a campaign, the adapter must list or
    search existing tenant campaigns, recommend matches by account + angle + signal/channel
    (Angle + Signal for pitch/direct motions), and add the person to the selected existing
@@ -992,6 +1038,8 @@ Sync to the ChatPRD cloud docs if this marker is absent remotely.
 - `outreach_drafts` — id, tenant_id, company_id, snapshot_id?, envelope (jsonb), cadence
   (jsonb), copy (jsonb), qa (jsonb), status (draft/qa_passed/approved/exported/rejected),
   approved_by, created_at, updated_at.
+- **Superseded by §2n (migration 0015 drops both tables):** `outreach_campaigns` and
+  `outreach_campaign_members` below; enrollments live in `outreach_sequence_enrollments`.
 - `outreach_campaigns` — tenant-local mapping for external outreach campaigns:
   tenant_id, company_id, provider (`woodpecker` initially), external_campaign_id,
   angle_id/angle_key, primary_signal_key/headline, channel_variant, name, status,
@@ -1173,8 +1221,8 @@ must match shipped behavior.
 
 1. Tabs pattern availability in `@hubspot/ui-extensions` — OPEN (build-time check);
    fallback is a segmented ToggleGroup/StepIndicator navigation.
-2. Export adapter set for V2 — **REVISED (Romeo, 2026-07-06, after verifying the
-   Sequences API):** a per-tenant **settings choice with tooltips** between
+2. **Superseded by §2n (HubSpot sequences only, no Woodpecker).** Export adapter set for
+   V2 — **REVISED (Romeo, 2026-07-06, after verifying the Sequences API):** a per-tenant **settings choice with tooltips** between
    `hubspot_sequences` | `woodpecker_email` | `woodpecker_email_linkedin` (clipboard
    always included). Sequences API verified live
    (https://developers.hubspot.com/docs/api-reference/latest/automation/sequences/guide):

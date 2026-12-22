@@ -28,7 +28,6 @@ const MANAGED_SIGNAL_PROVIDERS = [
   { key: "trigify", providerName: "trigify" },
   { key: "apollo", providerName: "apollo" },
   { key: "harvest", providerName: "harvest" },
-  { key: "woodpecker", providerName: "woodpecker" },
 ] as const;
 
 const HUBSPOT_PROVIDER_NAME = "hubspot";
@@ -174,10 +173,6 @@ export async function readSettings(deps: SettingsServiceDeps): Promise<SettingsR
       harvest: {
         enabled: rowByProvider.get("harvest")?.enabled ?? false,
         hasApiKey: !!rowByProvider.get("harvest")?.apiKeyEncrypted,
-      },
-      woodpecker: {
-        enabled: rowByProvider.get("woodpecker")?.enabled ?? false,
-        hasApiKey: !!rowByProvider.get("woodpecker")?.apiKeyEncrypted,
       },
     },
     llm: {
@@ -356,7 +351,6 @@ export async function updateSettings(
       const apiKeyProviderPatches = [
         { providerName: "apollo", patch: update.signalProviders.apollo },
         { providerName: "harvest", patch: update.signalProviders.harvest },
-        { providerName: "woodpecker", patch: update.signalProviders.woodpecker },
       ] as const;
       for (const { providerName, patch } of apiKeyProviderPatches) {
         if (!patch) continue;

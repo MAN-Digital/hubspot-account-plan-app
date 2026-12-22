@@ -20,7 +20,6 @@ export const settingsSignalProviderNameSchema = z.enum([
   "trigify",
   "apollo",
   "harvest",
-  "woodpecker",
 ]) satisfies z.ZodType<SettingsSignalProviderName>;
 
 export const settingsProviderStateSchema = z
@@ -40,7 +39,6 @@ export const settingsResponseSchema = z
         trigify: settingsProviderStateSchema,
         apollo: settingsProviderStateSchema,
         harvest: settingsProviderStateSchema,
-        woodpecker: settingsProviderStateSchema,
       })
       .strict(),
     llm: z
@@ -201,7 +199,6 @@ export const settingsUpdateSchema = z
         trigify: providerUpdateSchema.optional(),
         apollo: providerUpdateSchema.optional(),
         harvest: providerUpdateSchema.optional(),
-        woodpecker: providerUpdateSchema.optional(),
       })
       .strict()
       .optional(),

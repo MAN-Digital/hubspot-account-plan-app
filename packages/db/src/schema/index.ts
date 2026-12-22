@@ -13,10 +13,9 @@ import { hubspotSignalRules } from "./hubspot-signal-rules.js";
 import { llmConfig } from "./llm-config.js";
 import {
   outreachAngles,
-  outreachCampaignMembers,
-  outreachCampaigns,
   outreachConfig,
   outreachDrafts,
+  outreachSequenceEnrollments,
 } from "./outreach.js";
 import { people } from "./people.js";
 import { peopleProspectingCandidates, peopleProspectingRuns } from "./people-prospecting.js";
@@ -43,10 +42,9 @@ export {
   hubspotSignalRules,
   llmConfig,
   outreachAngles,
-  outreachCampaignMembers,
-  outreachCampaigns,
   outreachConfig,
   outreachDrafts,
+  outreachSequenceEnrollments,
   people,
   peopleProspectingCandidates,
   peopleProspectingRuns,
@@ -85,8 +83,7 @@ export type AccountGenerationLineItem = InferSelectModel<typeof accountGeneratio
 export type PeopleProspectingRun = InferSelectModel<typeof peopleProspectingRuns>;
 export type PeopleProspectingCandidate = InferSelectModel<typeof peopleProspectingCandidates>;
 export type OutreachDraft = InferSelectModel<typeof outreachDrafts>;
-export type OutreachCampaign = InferSelectModel<typeof outreachCampaigns>;
-export type OutreachCampaignMember = InferSelectModel<typeof outreachCampaignMembers>;
+export type OutreachSequenceEnrollment = InferSelectModel<typeof outreachSequenceEnrollments>;
 export type OutreachConfig = InferSelectModel<typeof outreachConfig>;
 export type OutreachAngle = InferSelectModel<typeof outreachAngles>;
 export type BuyingGroup = InferSelectModel<typeof buyingGroups>;
@@ -116,8 +113,7 @@ export type NewAccountGenerationLineItem = InferInsertModel<typeof accountGenera
 export type NewPeopleProspectingRun = InferInsertModel<typeof peopleProspectingRuns>;
 export type NewPeopleProspectingCandidate = InferInsertModel<typeof peopleProspectingCandidates>;
 export type NewOutreachDraft = InferInsertModel<typeof outreachDrafts>;
-export type NewOutreachCampaign = InferInsertModel<typeof outreachCampaigns>;
-export type NewOutreachCampaignMember = InferInsertModel<typeof outreachCampaignMembers>;
+export type NewOutreachSequenceEnrollment = InferInsertModel<typeof outreachSequenceEnrollments>;
 export type NewOutreachConfig = InferInsertModel<typeof outreachConfig>;
 export type NewOutreachAngle = InferInsertModel<typeof outreachAngles>;
 export type NewBuyingGroup = InferInsertModel<typeof buyingGroups>;

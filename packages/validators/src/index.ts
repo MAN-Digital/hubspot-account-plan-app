@@ -5,6 +5,7 @@
  * compile-time types from `@hap/config`; import runtime schemas here.
  */
 
+export * from "./outreach.js";
 export * from "./settings.js";
 export * from "./snapshot.js";
 export * from "./trigify-monitor-config.js";

@@ -129,6 +129,19 @@ describe("GET /oauth/install", () => {
     expect(parsed.searchParams.get("scope")).toBe(CONFIG.scopes.join(" "));
     expect(parsed.searchParams.get("state")).toBeTruthy();
   });
+
+  it("asks for the sending permissions as optional, so accounts without sequences can install", async () => {
+    const optionalScopes = ["automation.sequences.read", "crm.objects.contacts.write"];
+    const routes = createOAuthRoutes({
+      config: { ...CONFIG, optionalScopes },
+      db,
+      fetch: fakeFetchSequence([]),
+    });
+    const location = (await routes.request("/install")).headers.get("location") ?? "";
+    const params = new URL(location).searchParams;
+    expect(params.get("scope")).toBe(CONFIG.scopes.join(" "));
+    expect(params.get("optional_scope")).toBe(optionalScopes.join(" "));
+  });
 });
 
 describe("GET /oauth/callback — happy paths", () => {

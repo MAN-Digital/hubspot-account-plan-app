@@ -104,7 +104,7 @@ describe("withTenantTxHandle", () => {
       });
     });
 
-    const handle = (await withTenantTxHandle(db, tenantB.id)) as TenantTxHandle;
+    const handle = (await withTenantTxHandle(db, tenantB.id, db)) as TenantTxHandle;
     try {
       await handle.execute(drizzleSql.raw(`set local role ${TEST_RLS_ROLE}`));
       const rows = await handle.select().from(snapshots).where(eq(snapshots.companyId, companyB));
@@ -119,7 +119,7 @@ describe("withTenantTxHandle", () => {
   it("uses the tenant-scoped setting for raw current_setting reads on the reserved handle", async () => {
     const tenant = await seedTenant("Tenant C");
 
-    const handle = (await withTenantTxHandle(db, tenant.id)) as TenantTxHandle;
+    const handle = (await withTenantTxHandle(db, tenant.id, db)) as TenantTxHandle;
     try {
       const rows = await handle.execute<CurrentSettingRow>(
         drizzleSql`select current_setting('app.tenant_id', true) as tenant_id`,
@@ -144,7 +144,7 @@ describe("withTenantTxHandle", () => {
       });
     });
 
-    const handle = (await withTenantTxHandle(db, tenantB.id)) as TenantTxHandle;
+    const handle = (await withTenantTxHandle(db, tenantB.id, db)) as TenantTxHandle;
     try {
       await handle.execute(drizzleSql.raw(`set local role ${TEST_RLS_ROLE}`));
       const rows = await handle
@@ -161,7 +161,7 @@ describe("withTenantTxHandle", () => {
     const tenant = await seedTenant("Tenant Rollback");
     const companyId = `rollback-${randomUUID().slice(0, 8)}`;
 
-    const handle = (await withTenantTxHandle(db, tenant.id)) as TenantTxHandle;
+    const handle = (await withTenantTxHandle(db, tenant.id, db)) as TenantTxHandle;
     const expectedError = new Error("request failed");
 
     await handle.insert(snapshots).values({
@@ -177,5 +177,31 @@ describe("withTenantTxHandle", () => {
       tx.select().from(snapshots).where(eq(snapshots.companyId, companyId)),
     );
     expect(rows).toHaveLength(0);
+  });
+
+  it("saves separately, so the write stays when the request is rolled back", async () => {
+    const tenant = await seedTenant("Tenant Separate");
+    const companyId = `separate-${randomUUID().slice(0, 8)}`;
+    const handle = await withTenantTxHandle(db, tenant.id, db);
+    try {
+      const scope = await handle.separately(async (tx) => {
+        await tx
+          .insert(snapshots)
+          .values({ tenantId: tenant.id, companyId, eligibilityState: "eligible", stateFlags: {} });
+        const [row] = await tx.execute<CurrentSettingRow>(
+          drizzleSql`select current_setting('app.tenant_id', true) as tenant_id`,
+        );
+        return row?.tenant_id;
+      });
+      expect(scope).toBe(tenant.id);
+      await expect(handle.abort(new Error("request failed"))).rejects.toThrow("request failed");
+    } finally {
+      // Gives the connection back if anything above failed; does nothing once aborted.
+      await handle.abort().catch(() => {});
+    }
+    const rows = await withTenantTx(db, tenant.id, (tx) =>
+      tx.select().from(snapshots).where(eq(snapshots.companyId, companyId)),
+    );
+    expect(rows).toHaveLength(1);
   });
 });

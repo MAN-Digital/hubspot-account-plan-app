@@ -310,7 +310,8 @@ describe("HubSpotClient (Slice 3 — per-tenant OAuth)", () => {
       TenantAccessRevokedError,
     );
 
-    expect(db.transaction).toHaveBeenCalledTimes(1);
+    // One for the refresh (a raw handle gets its own, so the refresh lock holds), one to deactivate.
+    expect(db.transaction).toHaveBeenCalledTimes(2);
     expect(db.delete).toHaveBeenCalled();
     expect(db.update).toHaveBeenCalled();
   });
@@ -320,6 +321,16 @@ describe("HubSpotClient (Slice 3 — per-tenant OAuth)", () => {
     const db = makeMockDb({
       expiresAt: almostExpired,
       rowSequence: [
+        {
+          tenantId: TEST_TENANT_ID,
+          accessTokenEncrypted: encryptProviderKey(TEST_TENANT_ID, TEST_ACCESS_TOKEN),
+          refreshTokenEncrypted: encryptProviderKey(TEST_TENANT_ID, TEST_REFRESH_TOKEN),
+          expiresAt: almostExpired,
+          scopes: ["crm.objects.companies.read", "crm.objects.contacts.read"],
+          keyVersion: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
         {
           tenantId: TEST_TENANT_ID,
           accessTokenEncrypted: encryptProviderKey(TEST_TENANT_ID, TEST_ACCESS_TOKEN),
@@ -360,7 +371,8 @@ describe("HubSpotClient (Slice 3 — per-tenant OAuth)", () => {
       OAuthHttpError,
     );
 
-    expect(db.transaction).not.toHaveBeenCalled();
+    // Only the refresh's own transaction: nothing deactivated.
+    expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(db.delete).not.toHaveBeenCalled();
   });
 
@@ -926,6 +938,33 @@ describe("HubSpotClient (Slice 3 — per-tenant OAuth)", () => {
       inputs: Array<{ id: string }>;
     };
     expect(batchBody.inputs).toEqual([{ id: "contact-1" }, { id: "contact-2" }]);
+  });
+
+  it("reads companies with more than 100 contacts or activities in batches of 100", async () => {
+    const ids = Array.from({ length: 250 }, (_, i) => String(i + 1));
+    const batches: number[] = [];
+    const fakeFetch = vi.fn(async (url: string, init: RequestInit) => {
+      const { inputs } = JSON.parse(String(init.body)) as { inputs: Array<{ id: string }> };
+      if (url.includes("/associations/")) {
+        const wanted = url.includes("/companies/contacts/") || url.includes("/companies/notes/");
+        const to = wanted ? ids.map((toObjectId) => ({ toObjectId })) : [];
+        return new Response(JSON.stringify({ results: [{ to }] }));
+      }
+      batches.push(inputs.length);
+      if (inputs.length > 100) return new Response("{}", { status: 400 });
+      const properties = { firstname: "A", hs_note_body: "note", hs_timestamp: "1" };
+      return new Response(
+        JSON.stringify({ results: inputs.map(({ id }) => ({ id, properties })) }),
+      );
+    });
+    const client = new HubSpotClient({
+      tenantId: TEST_TENANT_ID,
+      db: makeMockDb(),
+      fetch: fakeFetch as unknown as typeof fetch,
+    });
+    expect((await client.getAssociatedContacts("123")).map((c) => c.id)).toEqual(ids);
+    expect((await client.getCompanyEngagements("123")).map((e) => e.id)).toEqual(ids);
+    expect(batches).toEqual([100, 100, 50, 100, 100, 50]);
   });
 
   it("getAssociatedContacts returns [] when the company has no associated contacts", async () => {

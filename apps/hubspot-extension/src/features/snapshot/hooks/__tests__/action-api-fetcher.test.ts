@@ -80,44 +80,4 @@ describe("createAccountActionApi", () => {
       "https://api.example.test/api/people/co-1/prospect/accept",
     );
   });
-
-  it("loads Woodpecker campaign suggestions and adds a member to an existing campaign", async () => {
-    fetchMock
-      .mockResolvedValueOnce(
-        jsonResponse(200, {
-          companyId: "co-1",
-          recommendedCampaignId: "camp-1",
-          campaigns: [{ id: "camp-1", name: "Security angle", status: "active", score: 6 }],
-          allCampaigns: [],
-          defaultAction: "add_to_existing_campaign",
-        }),
-      )
-      .mockResolvedValueOnce(
-        jsonResponse(200, {
-          campaignId: "camp-1",
-          memberId: "member-1",
-          reusedExistingCampaign: true,
-          createdCampaign: false,
-          exportStatus: "pending",
-        }),
-      );
-    const api = createAccountActionApi({ baseUrl: "https://api.example.test" });
-
-    await api.suggestWoodpeckerCampaigns("co-1", {
-      angleKey: "security",
-      signalHeadline: "Funding event",
-    });
-    await api.addWoodpeckerCampaignMember("co-1", {
-      campaignId: "camp-1",
-      personKey: "person-1",
-      snippets: { whyNow: "Funding event" },
-    });
-
-    expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "https://api.example.test/api/outreach/co-1/woodpecker/campaigns/suggestions",
-    );
-    expect(fetchMock.mock.calls[1]?.[0]).toBe(
-      "https://api.example.test/api/outreach/co-1/woodpecker/campaign-members",
-    );
-  });
 });

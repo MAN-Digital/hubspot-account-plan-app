@@ -10,7 +10,7 @@
  * inform ranking/trust.
  */
 
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PersistedSignalRow } from "../trigify";
 import { createTrigifyStoreAdapter, TRIGIFY_PROVIDER_NAME, TrigifyStoreAdapter } from "../trigify";
 
@@ -47,6 +47,14 @@ function makeAdapter(rows: PersistedSignalRow[]) {
   const adapter = new TrigifyStoreAdapter({ fetchSignalsForCompany });
   return { adapter, fetchSignalsForCompany };
 }
+
+// Confidence decays with a signal's age, so pin "today" close to the fixture dates.
+beforeAll(() => {
+  vi.useFakeTimers({ now: new Date("2026-07-09T12:00:00.000Z"), toFake: ["Date"] });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe("TrigifyStoreAdapter", () => {
   it("exposes the stable provider identifier", () => {
