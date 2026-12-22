@@ -22,7 +22,9 @@ Before enrolling, the app checks that:
 - the contact belongs to this company and is not in another sequence,
 - HubSpot stored the new copy.
 
-It returns `201` with `enrollmentId` and `sequenceId`. HubSpot then sends the emails on schedule and stops when the contact replies or books a meeting.
+A new enrollment returns `201` with `enrollmentId` and `sequenceId`. A retry that settles an earlier, unclear attempt returns `200` with the same fields.
+
+HubSpot then sends the emails on schedule. When it takes the contact out of the sequence depends on that sequence's unenrollment settings in HubSpot; by default, when the contact replies or books a meeting.
 
 A contact is enrolled once per angle. The attempt is saved before HubSpot is called.
 
@@ -38,23 +40,35 @@ The next request asks HubSpot what happened:
 
 ## Errors
 
+Every error has `error`, and some have `detail` as well.
+
 | Status | `error` | Meaning |
 | --- | --- | --- |
+| 400 | `invalid_company_id`, `invalid_enrollment_request` | The company ID or the request body is not valid. |
+| 401 | `user_context_missing` | The signed request does not say which HubSpot user is asking. |
+| 403 | `app_user_not_configured`, `app_access_disabled` | This HubSpot user is not set up in the app, or their access is turned off. |
+| 403 | `angle_disabled` | The draft's campaign angle is turned off for reps. |
 | 403 | `hubspot_permission_missing` | Reconnect the app and allow the sending permissions. |
 | 403 | `sender_email_mismatch` | The address set up for this user is not the one they use in HubSpot. |
+| 404 | `draft_not_found`, `person_not_in_draft`, `angle_not_found` | The draft, the person in it, or the draft's angle does not exist. |
 | 409 | `draft_not_approved`, `draft_changed` | Approve the current draft first. |
 | 409 | `contact_already_in_sequence` | HubSpot allows one sequence per contact at a time. |
 | 409 | `person_already_enrolled` | This contact was already enrolled for this angle. |
 | 409 | `enrollment_in_progress` | Another attempt for this contact is running. |
 | 409 | `enrollment_result_unknown` | See above. Trying again is safe. |
+| 422 | `sender_email_missing` | No sending address is set up for this user. |
+| 422 | `draft_copy_invalid` | The stored draft is not in the expected shape. |
+| 422 | `contact_not_on_company` | The contact is not associated with this company in HubSpot. |
 | 422 | `sequence_not_configured` | The angle has no HubSpot sequence yet. |
 | 422 | `sequence_changed_in_hubspot` | The sequence no longer has the expected steps. |
 | 422 | `copy_does_not_match_sequence` | The draft and the sequence have different steps. |
+| 422 | `unfilled_placeholder`, `subject_missing`, `follow_up_has_subject`, `linkedin_step_has_subject` | A step still has a placeholder, the first email has no subject, or a later step has one. `detail` names the step. |
 | 422 | `contact_unsubscribed` | The contact has opted out of your email. `detail` gives HubSpot's reason. |
 | 422 | `contact_cannot_receive_email` | HubSpot will not email this address: it bounced, is blocked or marked mail as spam. `detail` says which. |
 | 422 | `sender_inbox_not_connected` | Connect the rep's inbox in HubSpot first. |
 | 424 | `hubspot_enrollment_refused` | HubSpot refused for another reason, named in `detail`. Nothing was sent. |
 | 424 | `hubspot_unavailable`, `copy_not_saved` | Nothing was sent. Try again later. |
+| 500 | `tenant_context_missing` | The server is set up wrongly. This is never a HubSpot problem. |
 
 The route never returns a 5xx for a HubSpot problem, because HubSpot repeats a card's request by itself after one.
 

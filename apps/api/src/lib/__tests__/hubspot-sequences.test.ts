@@ -128,16 +128,25 @@ describe("HubSpotSequenceApi", () => {
     );
   });
 
-  it("puts a time limit on every call", async () => {
-    const { api, authedFetch } = apiReturning(200, { id: "1", results: [], steps: [] });
-    await api.isContactOnCompany("1", "2");
-    await api.getSequenceSteps("1", "2");
-    await api.getActiveEnrollment("1");
-    await api.saveContactFields("1", {});
-    await api.readContactFields("1", []);
-    await api.enroll({ contactId: "1", sequenceId: "2", senderEmail: "a@b.test", userId: "3" });
-    expect(authedFetch).toHaveBeenCalledTimes(6);
-    for (const [, init] of authedFetch.mock.calls) expect(init.signal).toBeInstanceOf(AbortSignal);
+  it("puts a time limit on every call: 10 s to read or save, 20 s to enroll", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    try {
+      const { api, authedFetch } = apiReturning(200, { id: "1", results: [], steps: [] });
+      await api.isContactOnCompany("1", "2");
+      await api.getSequenceSteps("1", "2");
+      await api.getActiveEnrollment("1");
+      await api.saveContactFields("1", {});
+      await api.readContactFields("1", []);
+      await api.enroll({ contactId: "1", sequenceId: "2", senderEmail: "a@b.test", userId: "3" });
+      expect(authedFetch).toHaveBeenCalledTimes(6);
+      const limited = timeout.mock.results.map((result) => result.value);
+      for (const [, init] of authedFetch.mock.calls) expect(limited).toContain(init.signal);
+      expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([
+        10_000, 10_000, 10_000, 10_000, 10_000, 20_000,
+      ]);
+    } finally {
+      timeout.mockRestore();
+    }
   });
 
   it("saves and reads back only the requested contact fields", async () => {
@@ -148,7 +157,10 @@ describe("HubSpotSequenceApi", () => {
     expect(init?.method).toBe("PATCH");
     expect(JSON.parse(String(init?.body))).toEqual({ properties: { hap_touch_1: "<p>Hi</p>" } });
 
-    const read = apiReturning(200, { id: "501", properties: { hap_touch_1: "<p>Hi</p>" } });
+    const read = apiReturning(200, {
+      id: "501",
+      properties: { hap_touch_1: "<p>Hi</p>", hap_touch_2: "<p>Old</p>", hs_object_id: "501" },
+    });
     await expect(read.api.readContactFields("501", ["hap_touch_1"])).resolves.toEqual({
       hap_touch_1: "<p>Hi</p>",
     });

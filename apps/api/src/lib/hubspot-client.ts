@@ -27,7 +27,7 @@ import { decryptProviderKey, encryptProviderKey } from "./encryption.js";
 import { HubSpotSequenceApi } from "./hubspot-sequences.js";
 import { OAuthHttpError, refreshAccessToken } from "./oauth.js";
 import { deactivateTenant } from "./tenant-lifecycle.js";
-import type { TenantScopedDatabase } from "./tenant-tx.js";
+import { type TenantScopedDatabase, withTenantTx } from "./tenant-tx.js";
 
 const HUBSPOT_API_ROOT = "https://api.hubapi.com";
 
@@ -206,8 +206,11 @@ export class HubSpotClient {
     this.tenantId = options.tenantId;
     this.db = options.db;
     this.fetchImpl = options.fetch ?? globalThis.fetch;
-    // Scripts and background jobs have no request around them and use their handle as it is.
-    this.tokenTx = options.db.separately?.bind(options.db) ?? ((work) => work(options.db));
+    // Scripts and background jobs have no request around them. They still need a
+    // transaction: the refresh lock lasts only as long as one.
+    this.tokenTx =
+      options.db.separately?.bind(options.db) ??
+      ((work) => withTenantTx(options.db, options.tenantId, work));
   }
 
   /**

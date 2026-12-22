@@ -6,6 +6,8 @@
  *   --create-fields  creates the app's own `hap_` contact fields that are missing
  *   --enroll         enrolls ONE contact with sample copy; HubSpot then sends it
  *
+ * The fields default to hap_email_subject and hap_touch_1, 2, ...; pass
+ * --subject-field and --touch-fields when the app is set up with other names.
  * Needs HUBSPOT_ACCESS_TOKEN. Runs the same code as the app for copy and calls.
  */
 
@@ -13,8 +15,13 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import type { AngleSequence, OutreachStep } from "@hap/validators";
 import { type AuthedFetch, HubSpotSequenceApi } from "../apps/api/src/lib/hubspot-sequences";
+import {
+  isClearRefusal,
+  type SequenceDeliveryClient,
+} from "../apps/api/src/services/outreach/enroll";
 import { buildSequenceProperties, sameCopy } from "../apps/api/src/services/outreach/sequence-copy";
 import { compareSequence } from "../apps/api/src/services/outreach/sequence-shape";
+import { ownedContactPropertySchema } from "../packages/validators/src/outreach";
 
 const ROOT = "https://api.hubapi.com";
 const CONTACT_FIELDS = `${ROOT}/crm/properties/2026-09/contacts`;
@@ -88,6 +95,8 @@ export function parseCheckArgs(argv: string[]) {
       contact: { type: "string" },
       sender: { type: "string" },
       touches: { type: "string", default: "email,email" },
+      "subject-field": { type: "string", default: "hap_email_subject" },
+      "touch-fields": { type: "string" },
     },
   });
   if (values["create-fields"] && values.enroll) {
@@ -101,9 +110,27 @@ export function parseCheckArgs(argv: string[]) {
   }[mode] as Array<"sequence" | "user" | "contact" | "sender">;
   for (const name of required) if (!values[name]) throw new Error(`missing --${name}`);
 
-  const slots = values.touches.split(",").map((channel, i) => {
+  const channels = values.touches.split(",");
+  const touchFields =
+    values["touch-fields"]?.split(",") ?? channels.map((_, i) => `hap_touch_${i + 1}`);
+  if (touchFields.length !== channels.length) {
+    throw new Error(
+      `--touch-fields names ${touchFields.length} fields for ${channels.length} touches`,
+    );
+  }
+  const subjectProperty = values["subject-field"];
+  const names = [subjectProperty, ...touchFields];
+  for (const name of names) {
+    if (!ownedContactPropertySchema.safeParse(name).success) {
+      throw new Error(`contact field ${name} must be hap_ and lowercase letters, digits or _`);
+    }
+  }
+  if (new Set(names).size !== names.length) {
+    throw new Error("every touch needs its own contact field");
+  }
+  const slots = channels.map((channel, i) => {
     if (channel !== "email" && channel !== "linkedin") throw new Error(`unknown touch ${channel}`);
-    return { channel, property: `hap_touch_${i + 1}` } as Slots[number];
+    return { channel, property: touchFields[i] } as Slots[number];
   });
   return {
     mode,
@@ -111,7 +138,7 @@ export function parseCheckArgs(argv: string[]) {
     userId: values.user ?? "",
     contactId: values.contact ?? "",
     senderEmail: values.sender ?? "",
-    plan: { subjectProperty: "hap_email_subject", slots },
+    plan: { subjectProperty, slots },
   };
 }
 
@@ -129,6 +156,48 @@ function sampleSteps(slots: Slots): OutreachStep[] {
       "If you see four separate paragraphs, formatting works.",
     ].join("\n\n"),
   }));
+}
+
+type SampleTarget = {
+  contactId: string;
+  sequenceId: string;
+  senderEmail: string;
+  userId: string;
+  plan: Plan;
+};
+
+/** Sends the sample to one contact, once. Returns HubSpot's enrollment id. */
+export async function enrollSample(
+  api: SequenceDeliveryClient,
+  { contactId, sequenceId, senderEmail, userId, plan }: SampleTarget,
+  log: (line: string) => void = console.log,
+): Promise<string> {
+  const active = await api.getActiveEnrollment(contactId);
+  if (active) throw new Error(`contact is already in sequence ${active.sequenceId}`);
+  // HubSpot only shows a running enrollment; one that has ended would send again.
+  const last = await api.getLastSequence(contactId);
+  if (last?.sequenceId === sequenceId) {
+    throw new Error(`contact already went through sequence ${sequenceId}; use another contact`);
+  }
+  const copy = buildSequenceProperties(sampleSteps(plan.slots), plan);
+  if (!copy.ok) throw new Error(copy.error);
+  await api.saveContactFields(contactId, copy.properties);
+  const stored = await api.readContactFields(contactId, Object.keys(copy.properties));
+  for (const [name, value] of Object.entries(copy.properties)) {
+    if (!sameCopy(value, stored[name])) throw new Error(`HubSpot did not keep ${name}`);
+  }
+  log("copy saved and read back");
+  try {
+    return (await api.enroll({ contactId, sequenceId, senderEmail, userId })).id;
+  } catch (error) {
+    // Only a clear no means nothing will be sent; after a lost answer the copy must stay.
+    if (isClearRefusal(error)) {
+      const empty = Object.fromEntries(Object.keys(copy.properties).map((name) => [name, ""]));
+      await api.saveContactFields(contactId, empty);
+      log("enrollment refused; sample copy removed from the contact");
+    }
+    throw error;
+  }
 }
 
 export async function main(argv: string[]): Promise<void> {
@@ -160,18 +229,14 @@ export async function main(argv: string[]): Promise<void> {
   }
   if (mode === "check") return;
 
-  const active = await api.getActiveEnrollment(contactId);
-  if (active) throw new Error(`contact is already in sequence ${active.sequenceId}`);
-  const copy = buildSequenceProperties(sampleSteps(plan.slots), plan);
-  if (!copy.ok) throw new Error(copy.error);
-  await api.saveContactFields(contactId, copy.properties);
-  const stored = await api.readContactFields(contactId, Object.keys(copy.properties));
-  for (const [name, value] of Object.entries(copy.properties)) {
-    if (!sameCopy(value, stored[name])) throw new Error(`HubSpot did not keep ${name}`);
-  }
-  console.log("copy saved and read back");
-  const enrollment = await api.enroll({ contactId, sequenceId, senderEmail, userId });
-  console.log(`enrolled: ${enrollment.id}`);
+  const enrollmentId = await enrollSample(api, {
+    contactId,
+    sequenceId,
+    senderEmail,
+    userId,
+    plan,
+  });
+  console.log(`enrolled: ${enrollmentId}`);
 
   // The app settles a lost answer with these two, so see how soon HubSpot shows them.
   const startedAt = Date.now();

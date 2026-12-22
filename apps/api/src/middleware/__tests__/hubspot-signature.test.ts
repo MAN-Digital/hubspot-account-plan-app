@@ -51,7 +51,7 @@ function buildApp(options?: { withNonce?: boolean }) {
         return next();
       }
 
-      const handle = await withTenantTxHandle(db, tenantId);
+      const handle = await withTenantTxHandle(db, tenantId, db);
       c.set("db", handle);
       try {
         await next();

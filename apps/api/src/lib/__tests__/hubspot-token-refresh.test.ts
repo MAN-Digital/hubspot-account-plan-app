@@ -120,6 +120,18 @@ describe("refreshing an expired token", () => {
     expect(hubspot.refreshes).toBe(1);
   });
 
+  it("takes turns in background jobs too, which have no request transaction around them", async () => {
+    const tenantId = await seed(new Date(Date.now() - 60_000));
+    const hubspot = new RotatingHubSpot();
+    const job = async () => {
+      const client = new HubSpotClient({ tenantId, db: admin, fetch: hubspot.fetch });
+      return (await client.getCompanyProperties("1", ["name"])).name;
+    };
+    expect(await Promise.all([job(), job(), job()])).toEqual(["Acme", "Acme", "Acme"]);
+    expect(hubspot.refreshes).toBe(1);
+    expect(await isActive(tenantId)).toBe(true);
+  });
+
   it("disconnects the account when HubSpot really has revoked it", async () => {
     const tenantId = await seed(new Date(Date.now() - 60_000));
     const hubspot = new RotatingHubSpot();

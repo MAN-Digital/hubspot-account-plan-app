@@ -143,7 +143,8 @@ export async function enrollApprovedPerson(
 }
 
 /** HubSpot said no, so nothing was sent. A timeout or server error says nothing. */
-function isClearRefusal(error: unknown): error is HubSpotApiError {
+/** HubSpot answered no, so nothing was sent. A timeout or a 5xx proves nothing. */
+export function isClearRefusal(error: unknown): error is HubSpotApiError {
   return error instanceof HubSpotApiError && error.status < 500 && error.status !== 408;
 }
 

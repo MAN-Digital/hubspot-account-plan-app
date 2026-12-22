@@ -9,7 +9,7 @@ const hubspotIdSchema = z.string().regex(/^\d{1,32}$/);
  * Contact fields this app may write. The `hap_` prefix is the guard that a
  * configuration mistake can never overwrite a customer's own contact data.
  */
-const ownedContactPropertySchema = z.string().regex(/^hap_[a-z0-9_]{1,90}$/);
+export const ownedContactPropertySchema = z.string().regex(/^hap_[a-z0-9_]{1,90}$/);
 
 export const outreachChannelSchema = z.enum(["email", "linkedin"]);
 

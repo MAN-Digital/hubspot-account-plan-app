@@ -29,8 +29,11 @@ export async function withTenantTx<T>(
 export async function withTenantTxHandle(
   db: Database,
   tenantId: string,
-  /** Pool for `separately`. Its own, so it never waits for connections requests hold. */
-  separateDb: Database = db,
+  /**
+   * Pool for `separately`. Give it its own pool: the request is waiting on the
+   * result, so a pool that requests can fill up would leave both waiting.
+   */
+  separateDb: Database,
 ): Promise<TenantScopedDatabase> {
   let released = false;
   let resolveRelease!: (commit: boolean) => void;

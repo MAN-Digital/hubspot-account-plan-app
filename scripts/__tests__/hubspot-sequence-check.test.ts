@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { HubSpotApiError } from "../../apps/api/src/lib/hubspot-sequences";
 import {
   createMissingFields,
+  enrollSample,
   fieldDefinitions,
   fieldProblems,
   parseCheckArgs,
@@ -66,6 +68,28 @@ describe("parseCheckArgs", () => {
     ).toMatchObject({ mode: "enroll", contactId: "501", senderEmail: "a@example.test" });
   });
 
+  it("uses the field names the app is set up with", () => {
+    const base = ["--sequence", "42", "--user", "77", "--touches", "email,linkedin"];
+    expect(parseCheckArgs(base).plan).toEqual({
+      subjectProperty: "hap_email_subject",
+      slots: [
+        { channel: "email", property: "hap_touch_1" },
+        { channel: "linkedin", property: "hap_touch_2" },
+      ],
+    });
+    const custom = [...base, "--subject-field", "hap_subj", "--touch-fields", "hap_a,hap_b"];
+    expect(parseCheckArgs(custom).plan).toEqual({
+      subjectProperty: "hap_subj",
+      slots: [
+        { channel: "email", property: "hap_a" },
+        { channel: "linkedin", property: "hap_b" },
+      ],
+    });
+    expect(() => parseCheckArgs([...base, "--touch-fields", "hap_a"])).toThrow("2 touches");
+    expect(() => parseCheckArgs([...base, "--subject-field", "email"])).toThrow("hap_");
+    expect(() => parseCheckArgs([...base, "--touch-fields", "hap_a,hap_a"])).toThrow("its own");
+  });
+
   it("refuses two write modes at once and unknown options", () => {
     expect(() => parseCheckArgs(["--enroll", "--create-fields"])).toThrow("one of");
     expect(() => parseCheckArgs(["--sned"])).toThrow("--sned");
@@ -96,5 +120,84 @@ describe("fieldProblems", () => {
       "contact field hap_touch_1 is textarea, it must be html",
       "contact field hap_touch_3 does not exist yet",
     ]);
+  });
+});
+
+describe("enrollSample", () => {
+  const input = {
+    contactId: "501",
+    sequenceId: "42",
+    senderEmail: "rep@example.test",
+    userId: "77",
+    plan,
+  };
+  const emptied = { hap_email_subject: "", hap_touch_1: "", hap_touch_2: "", hap_touch_3: "" };
+
+  function fakeApi(overrides: Partial<Parameters<typeof enrollSample>[0]> = {}) {
+    let stored: Record<string, string> = {};
+    const saved: Array<Record<string, string>> = [];
+    const api = {
+      isContactOnCompany: vi.fn(async () => true),
+      getSequenceSteps: vi.fn(async () => []),
+      getActiveEnrollment: vi.fn(async () => null),
+      getLastSequence: vi.fn(async () => null),
+      saveContactFields: vi.fn(async (_contactId: string, fields: Record<string, string>) => {
+        saved.push(fields);
+        stored = { ...stored, ...fields };
+      }),
+      readContactFields: vi.fn(async (_contactId: string, names: string[]) =>
+        Object.fromEntries(names.map((name) => [name, stored[name] ?? null])),
+      ),
+      enroll: vi.fn(async () => ({ id: "enr-1" })),
+      ...overrides,
+    };
+    return { api, saved };
+  }
+
+  it("saves the sample copy, checks HubSpot kept it, then enrolls", async () => {
+    const { api, saved } = fakeApi();
+    await expect(enrollSample(api, input, () => {})).resolves.toBe("enr-1");
+    expect(saved).toHaveLength(1);
+    expect(Object.keys(saved[0] ?? {})).toEqual(Object.keys(emptied));
+    expect(api.enroll).toHaveBeenCalledWith({
+      contactId: "501",
+      sequenceId: "42",
+      senderEmail: "rep@example.test",
+      userId: "77",
+    });
+  });
+
+  it("will not send the sample again to a contact who already went through the sequence", async () => {
+    const { api, saved } = fakeApi({
+      getLastSequence: vi.fn(async () => ({ sequenceId: "42", enrolledAt: new Date() })),
+    });
+    await expect(enrollSample(api, input, () => {})).rejects.toThrow(
+      "already went through sequence 42",
+    );
+    expect(saved).toHaveLength(0);
+    expect(api.enroll).not.toHaveBeenCalled();
+  });
+
+  it("empties the sample copy again when HubSpot refuses the enrollment", async () => {
+    const refusal = new HubSpotApiError(400, "SequenceError.UNSUBSCRIBED");
+    const { api, saved } = fakeApi({
+      enroll: vi.fn(async () => {
+        throw refusal;
+      }),
+    });
+    await expect(enrollSample(api, input, () => {})).rejects.toBe(refusal);
+    expect(saved).toHaveLength(2);
+    expect(saved[1]).toEqual(emptied);
+  });
+
+  it("keeps the copy when the answer is lost, because HubSpot may still send it", async () => {
+    const lost = new HubSpotApiError(504);
+    const { api, saved } = fakeApi({
+      enroll: vi.fn(async () => {
+        throw lost;
+      }),
+    });
+    await expect(enrollSample(api, input, () => {})).rejects.toBe(lost);
+    expect(saved).toHaveLength(1);
   });
 });

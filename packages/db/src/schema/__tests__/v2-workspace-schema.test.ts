@@ -160,22 +160,30 @@ describe("v2 workspace schema foundation", () => {
     await db
       .insert(outreachSequenceEnrollments)
       .values({ ...enrollment, angleKey: "interview", status: "sending" });
-    // One record per contact and angle, and one open attempt per contact.
-    await expect(
+    /** The rule that refused the row, or "inserted". */
+    const refusedBy = (values: Partial<typeof enrollment> & { angleKey: string; status: string }) =>
       db
         .insert(outreachSequenceEnrollments)
-        .values({ ...enrollment, companyId: "co-2", angleKey: "interview", status: "failed" }),
-    ).rejects.toThrow();
-    await expect(
-      db
-        .insert(outreachSequenceEnrollments)
-        .values({ ...enrollment, angleKey: "direct", status: "preparing" }),
-    ).rejects.toThrow();
-    await expect(
-      db
-        .insert(outreachSequenceEnrollments)
-        .values({ ...enrollment, angleKey: "direct", status: "sent-ish" }),
-    ).rejects.toThrow();
+        .values({ ...enrollment, ...values })
+        .then(
+          () => "inserted",
+          (error: { constraint_name?: string; cause?: { constraint_name?: string } }) =>
+            error.cause?.constraint_name ?? error.constraint_name ?? String(error),
+        );
+    // One record per contact and angle, whichever company asks.
+    expect(await refusedBy({ companyId: "co-2", angleKey: "interview", status: "failed" })).toBe(
+      "outreach_sequence_enrollments_contact_angle_unique",
+    );
+    // One open attempt per contact, across angles.
+    expect(await refusedBy({ angleKey: "direct", status: "preparing" })).toBe(
+      "outreach_sequence_enrollments_one_open_attempt",
+    );
+    // Only the statuses the app uses.
+    expect(await refusedBy({ angleKey: "direct", status: "sent-ish" })).toBe(
+      "outreach_sequence_enrollments_status_check",
+    );
+    // Another angle with a closed attempt is fine.
+    expect(await refusedBy({ angleKey: "direct", status: "failed" })).toBe("inserted");
 
     const [research] = await db
       .insert(accountResearch)

@@ -310,7 +310,8 @@ describe("HubSpotClient (Slice 3 — per-tenant OAuth)", () => {
       TenantAccessRevokedError,
     );
 
-    expect(db.transaction).toHaveBeenCalledTimes(1);
+    // One for the refresh (a raw handle gets its own, so the refresh lock holds), one to deactivate.
+    expect(db.transaction).toHaveBeenCalledTimes(2);
     expect(db.delete).toHaveBeenCalled();
     expect(db.update).toHaveBeenCalled();
   });
@@ -370,7 +371,8 @@ describe("HubSpotClient (Slice 3 — per-tenant OAuth)", () => {
       OAuthHttpError,
     );
 
-    expect(db.transaction).not.toHaveBeenCalled();
+    // Only the refresh's own transaction: nothing deactivated.
+    expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(db.delete).not.toHaveBeenCalled();
   });
 

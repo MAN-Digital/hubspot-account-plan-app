@@ -61,7 +61,8 @@ fully specified, build not started except Stage A).
 Branch `feature/hubspot-only-delivery`, built on `codex/chatprd-rounds-8-9-sync` (PR #77).
 Decision and rules: PRD delta §2n. It replaces every Woodpecker item further down.
 
-- Woodpecker is out of the code, settings, card and docs. `no-woodpecker.test.ts` keeps it out.
+- Woodpecker is out of the code, settings, card and API docs. `no-woodpecker.test.ts` keeps it
+  out of the code. The Woodpecker notes further down this file are history, not instructions.
 - `POST /api/outreach/:companyId/sequence-enrollments` enrolls one approved person. Logic in
   `apps/api/src/services/outreach/enroll.ts`, copy rules in `sequence-copy.ts`, HubSpot calls
   in `apps/api/src/lib/hubspot-sequences.ts`. No screen calls it yet; that is the Outreach tab.
