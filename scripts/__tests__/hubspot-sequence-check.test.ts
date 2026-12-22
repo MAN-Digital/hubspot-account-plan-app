@@ -167,6 +167,16 @@ describe("enrollSample", () => {
     });
   });
 
+  it("stops before enrolling when HubSpot did not keep the copy as written", async () => {
+    const { api } = fakeApi({
+      readContactFields: vi.fn(async (_contactId: string, names: string[]) =>
+        Object.fromEntries(names.map((name) => [name, "<p>Something else</p>"])),
+      ),
+    });
+    await expect(enrollSample(api, input, () => {})).rejects.toThrow("HubSpot did not keep");
+    expect(api.enroll).not.toHaveBeenCalled();
+  });
+
   it("will not send the sample again to a contact who already went through the sequence", async () => {
     const { api, saved } = fakeApi({
       getLastSequence: vi.fn(async () => ({ sequenceId: "42", enrolledAt: new Date() })),
