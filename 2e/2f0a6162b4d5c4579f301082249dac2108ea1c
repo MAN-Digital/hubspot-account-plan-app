@@ -1,0 +1,47 @@
+apps/api/src/lib/__tests__/hubspot-client.test.ts
+  s_8a1db87d5f94a6::t_17d35ffa8b4b42 313-314,374-375
+apps/api/src/lib/__tests__/hubspot-sequences.test.ts
+  s_8a1db87d5f94a6::t_b40276e6467e14 131-149,160-163
+apps/api/src/lib/__tests__/hubspot-token-refresh.test.ts
+  s_8a1db87d5f94a6::t_0a2d35e2546a2f 123-134
+apps/api/src/lib/__tests__/tenant-tx.test.ts
+  s_8a1db87d5f94a6::t_867bf6c86771ad 107,122,147,164,185-201
+apps/api/src/lib/hubspot-client.ts
+  s_8a1db87d5f94a6::t_2b26817a8c0925 30,209-213
+apps/api/src/lib/tenant-tx.ts
+  s_8a1db87d5f94a6::t_634ef726921a0c 32-36
+apps/api/src/middleware/__tests__/hubspot-signature.test.ts
+  s_8a1db87d5f94a6::t_ad1f3ad272123e 54
+apps/api/src/services/outreach/enroll.ts
+  s_8a1db87d5f94a6::t_83cc4691c96a24 146-147
+docs/HANDOFF.md
+  s_8a1db87d5f94a6::t_c902f110a88777 64-65
+docs/mintlify/api/outreach-sequences.mdx
+  s_8a1db87d5f94a6::t_b5ceccc48219e9 25-27,43-44,47-50,53,59-61,65,71
+packages/db/src/schema/__tests__/v2-workspace-schema.test.ts
+  s_8a1db87d5f94a6::t_e6741dbe2fa3ac 163-164,167-186
+packages/validators/src/outreach.ts
+  s_8a1db87d5f94a6::t_01ea6e62c17644 12
+planning/chatprd/V2_OUTREACH_EXPANSION_PRD_DELTA.md
+  s_8a1db87d5f94a6::t_9e29cd0551d925 255,872-876,959,1041-1042,1224-1225
+scripts/__tests__/hubspot-sequence-check.test.ts
+  s_8a1db87d5f94a6::t_21d3e50b31dcfa 2,5,71-92,125-203
+scripts/hubspot-sequence-check.ts
+  s_8a1db87d5f94a6::t_a9a13b9eb2534a 9-10,18-21,24,98-99,113-131,133,141,161-202,232-239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2e2f0a6162b4d5c4579f301082249dac2108ea1c",
+  "prompts": {},
+  "sessions": {
+    "s_8a1db87d5f94a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1e9626a-ce1f-47cf-b733-be957cfc3305",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "romeoman <romeo@man.digital>"
+    }
+  }
+}
