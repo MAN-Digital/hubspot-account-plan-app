@@ -1,0 +1,123 @@
+apps/api/src/__tests__/helpers/rls-role.ts
+  s_8a1db87d5f94a6::t_1e13acb7cc4a7f 1-35
+apps/api/src/adapters/signal/__tests__/trigify.test.ts
+  s_8a1db87d5f94a6::t_67201ade425242 13,51-58
+apps/api/src/app.ts
+  s_8a1db87d5f94a6::t_b743415d259fb0 6,19,28-33,118-128,171-172,247,266
+apps/api/src/lib/__tests__/hubspot-client.test.ts
+  s_8a1db87d5f94a6::t_7f10820bf4f45b 333-342,941-967
+apps/api/src/lib/__tests__/hubspot-sequences.test.ts
+  s_8a1db87d5f94a6::t_3d9c2ecaf603d6 1-159
+apps/api/src/lib/__tests__/hubspot-token-refresh.test.ts
+  s_8a1db87d5f94a6::t_ddddc1194c4efc 1-6,8-14,18-53,56-57,59,61-67,69,72-85,87-90,92-101,104-110,113-121,123-129,131-140
+apps/api/src/lib/__tests__/rls-write-paths.test.ts
+  s_8a1db87d5f94a6::t_b3e67750556243 22,29,57
+apps/api/src/lib/__tests__/settings-service.test.ts
+  s_8a1db87d5f94a6::t_229c62e4af4b6a 373
+apps/api/src/lib/__tests__/tenant-tx.test.ts
+  s_8a1db87d5f94a6::t_91430080dbe9fe 181-201
+apps/api/src/lib/hubspot-client.ts
+  s_8a1db87d5f94a6::t_3006be915a2637 24,27,30,36-40,189,203,209-210,237,250-254,256-265,269-286,288-289,296-297,300-314,317,320-321,324-326,330,350,361-365,390-414,445-446,500-506
+apps/api/src/lib/hubspot-scopes.ts
+  s_8a1db87d5f94a6::t_d3f01054149a07 1-19
+apps/api/src/lib/hubspot-sequences.ts
+  s_8a1db87d5f94a6::t_a25f2d6e389357 1-162
+apps/api/src/lib/tenant-tx.ts
+  s_8a1db87d5f94a6::t_18556ec1a0d7a2 3,6-11,32-33,60
+apps/api/src/middleware/__tests__/hubspot-signature.test.ts
+  s_8a1db87d5f94a6::t_be8b36aaa27121 35,68,87-89,115-116,121,127,306-355,371-372,377,384-385,401-402,408,414,429-430,435,441,458-459,464,470,486-487,492,504,511,523-524,528,534,664-665,673,677,693
+apps/api/src/middleware/hubspot-signature.ts
+  s_8a1db87d5f94a6::t_5d166f66229717 17-19,27,55,142-143,150,186,188-190,194-204,206-207,209-210,212,277-278,338-340,346
+apps/api/src/middleware/tenant.ts
+  s_8a1db87d5f94a6::t_eb2faa7f0fb723 1,4,20
+apps/api/src/routes/__tests__/oauth.test.ts
+  s_8a1db87d5f94a6::t_3f90cf9f3e7ca9 132-144
+apps/api/src/routes/__tests__/outreach-enrollment.test.ts
+  s_8a1db87d5f94a6::t_7656b026eacac7 1-853
+apps/api/src/routes/oauth.ts
+  s_8a1db87d5f94a6::t_5a874247e73f00 50,155
+apps/api/src/routes/outreach-enrollment.ts
+  s_8a1db87d5f94a6::t_200c93e2e874e1 1-46
+apps/api/src/routes/outreach.ts
+  s_8a1db87d5f94a6::t_24e4aeaf05b30c 2
+apps/api/src/services/outreach/__tests__/sequence-copy.test.ts
+  s_8a1db87d5f94a6::t_6805a1817d41d8 1-115
+apps/api/src/services/outreach/__tests__/sequence-shape.test.ts
+  s_8a1db87d5f94a6::t_bea771ed71cf1d 1-49
+apps/api/src/services/outreach/enroll.ts
+  s_8a1db87d5f94a6::t_44fd89e5876ae0 1-489
+apps/api/src/services/outreach/sequence-copy.ts
+  s_8a1db87d5f94a6::t_88f42a42fab418 1-91
+apps/api/src/services/outreach/sequence-shape.ts
+  s_8a1db87d5f94a6::t_ce750e107daa8c 1-37
+apps/hubspot-extension/src/features/snapshot/components/__tests__/account-actions.test.tsx
+  s_8a1db87d5f94a6::t_1b92d94c61a628 1,4
+apps/hubspot-extension/src/features/snapshot/components/eligible-view.tsx
+  s_8a1db87d5f94a6::t_130557f0df7fe0 4
+apps/hubspot-extension/src/settings/__tests__/settings-page.test.tsx
+  s_8a1db87d5f94a6::t_18a902032bda7e 113,163
+apps/hubspot-project/__validate__/scaffold.test.ts
+  s_8a1db87d5f94a6::t_76d5115685046a 4,86-95
+apps/hubspot-project/src/app/app-hsmeta.json
+  s_8a1db87d5f94a6::t_7745e90b2f3894 12-16
+docs/HANDOFF.md
+  s_8a1db87d5f94a6::t_90df11073ab975 59-106
+docs/mintlify/api/outreach-sequences.mdx
+  s_8a1db87d5f94a6::t_32be63a73034d4 1-68
+docs/mintlify/api/overview.mdx
+  s_8a1db87d5f94a6::t_398a2f000d0d35 15
+docs/mintlify/docs.json
+  s_8a1db87d5f94a6::t_2c9bd8f3463c3e 23
+docs/mintlify/index.mdx
+  s_8a1db87d5f94a6::t_f1fbb94b27c3d2 23
+docs/mintlify/operations/provider-keys.mdx
+  s_8a1db87d5f94a6::t_890c0da5cc6ed9 22,24
+packages/config/src/domain-types.ts
+  s_8a1db87d5f94a6::t_29a5c6b70a6e81 253
+packages/db/drizzle/0015_hubspot_sequence_delivery.sql
+  s_8a1db87d5f94a6::t_be430fb952976b 1-54
+packages/db/drizzle/meta/_journal.json
+  s_8a1db87d5f94a6::t_406928fe8b8ce6 109-115
+packages/db/src/index.ts
+  s_8a1db87d5f94a6::t_745599c09039d6 10-14
+packages/db/src/schema/__tests__/v2-workspace-rls.test.ts
+  s_8a1db87d5f94a6::t_470b30e7f8ac87 20
+packages/db/src/schema/__tests__/v2-workspace-schema.test.ts
+  s_8a1db87d5f94a6::t_340ce060971808 19,148-178,324,328
+packages/db/src/schema/index.ts
+  s_8a1db87d5f94a6::t_4ee1539ed81750 18,47,86,116
+packages/db/src/schema/outreach.ts
+  s_8a1db87d5f94a6::t_4adcb8ccd41599 2-13,43-51,58-59,62-74,77,79-88
+packages/validators/src/__tests__/outreach.test.ts
+  s_8a1db87d5f94a6::t_bb48c762cc80ec 1-6,8-19,21-24,26-33,35-38,40-43,45-57,59-70,72-85,87-88,90-92,94-101
+packages/validators/src/__tests__/settings.test.ts
+  s_8a1db87d5f94a6::t_39457d920a8293 175,262
+packages/validators/src/index.ts
+  s_8a1db87d5f94a6::t_c37aa1c6bb3aef 8
+packages/validators/src/outreach.ts
+  s_8a1db87d5f94a6::t_51ba2310edcf84 1-81
+planning/chatprd/V2_OUTREACH_EXPANSION_PRD_DELTA.md
+  s_8a1db87d5f94a6::t_f0a82d22c1d577 868-908
+scripts/__tests__/hubspot-sequence-check.test.ts
+  s_8a1db87d5f94a6::t_b14e47cdd08a41 1-100
+scripts/__tests__/no-woodpecker.test.ts
+  s_8a1db87d5f94a6::t_e3d46d665d0906 1-24
+scripts/hubspot-sequence-check.ts
+  s_8a1db87d5f94a6::t_bc6f3bd8ea8fdd 1-199
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4d4b6744cd2cbbd272acc4516eaa817ed763430d",
+  "prompts": {},
+  "sessions": {
+    "s_8a1db87d5f94a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1e9626a-ce1f-47cf-b733-be957cfc3305",
+        "model": "unknown"
+      },
+      "human_author": "romeoman <romeo@man.digital>"
+    }
+  }
+}
