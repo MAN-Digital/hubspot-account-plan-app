@@ -1,0 +1,19 @@
+scripts/__tests__/hubspot-sequence-check.test.ts
+  s_8a1db87d5f94a6::t_f15e3fe3d206bd 170-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "75faf6682bf6844c40e0cba0900da3b8858e9f08",
+  "prompts": {},
+  "sessions": {
+    "s_8a1db87d5f94a6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e1e9626a-ce1f-47cf-b733-be957cfc3305",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "romeoman <romeo@man.digital>"
+    }
+  }
+}
